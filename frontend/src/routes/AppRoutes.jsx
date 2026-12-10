@@ -5,6 +5,8 @@ import LoginPage from '../pages/auth/LoginPage'
 import RegisterPage from '../pages/auth/RegisterPage'
 import RoleDashboard from '../pages/RoleDashboard'
 import PatientManagementPage from '../pages/receptionist/PatientManagementPage'
+import DoctorSchedulePage from '../pages/doctor/DoctorSchedulePage'
+import AdminSchedulesPage from '../pages/admin/AdminSchedulesPage'
 import ProtectedRoute from '../components/auth/ProtectedRoute'
 import { useAuth } from '../hooks/useAuth'
 import { Navigate } from 'react-router-dom'
@@ -36,6 +38,14 @@ const router = createBrowserRouter([
       {
         path: 'receptionist/patients',
         element: <ProtectedRoute roles={['receptionist']}><PatientManagementPage /></ProtectedRoute>,
+      },
+      {
+        path: 'doctor/schedule',
+        element: <ProtectedRoute roles={['doctor']}><DoctorSchedulePage /></ProtectedRoute>,
+      },
+      {
+        path: 'administrator/schedules',
+        element: <ProtectedRoute roles={['administrator']}><AdminSchedulesPage /></ProtectedRoute>,
       },
       {
         path: 'doctor',

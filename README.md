@@ -29,7 +29,7 @@ React and Vite (frontend), Python Flask and SQLAlchemy (backend), MySQL 8.4 Inno
 ```
 
 ## Current status
-F00 setup checks passed on 2026-12-09. F01 is implemented and verified against the Railway MySQL database: 12 application tables are migrated, active fictional accounts and future slots are seeded, and backend tests pass. F02 authentication and authorization are verified. F03 receptionist patient management and the doctor directory are implemented and verified; scheduling, booking, queue and later portal features remain pending.
+F00 setup checks passed on 2026-12-09. F01 is implemented and verified against the Railway MySQL database: 12 application tables are migrated, active fictional accounts and future slots are seeded, and backend tests pass. F02 authentication and authorization are verified. F03 receptionist patient management and the doctor directory are implemented and verified. F04 doctor schedule management and slot availability are in progress; isolated local MySQL integration/concurrency verification is still blocked. F05 booking, queue and later portal features remain pending.
 
 ## Run locally
 Keep the environment file at `backend/.env`. Copy `backend/.env.example` to `backend/.env` and set either local MySQL `DB_*` values or Railway's `MYSQL_PUBLIC_URL`. Never commit `.env` or paste its contents into source files, frontend configuration or logs. Railway public TCP uses TLS; `DB_SSL_VERIFY` can enable verified certificates when a trusted CA is configured.
@@ -52,7 +52,7 @@ npm install
 npm run dev
 ```
 
-The Vite development server proxies `/api` to Flask at `http://localhost:5000`. With both servers running, verify the connection in PowerShell:
+The Vite development server proxies `/api` to Flask at `http://localhost:5000` by default. To use another backend port, set `SMARTCARE_API_PROXY_TARGET` before starting Vite (for example, `http://127.0.0.1:5001`). With both servers running, verify the connection in PowerShell:
 ```powershell
 Invoke-RestMethod http://localhost:5173/api/v1/health
 ```

@@ -71,6 +71,39 @@ a { color: #087b72; }
   border-radius: 6px;
   padding: 10px 12px;
 }
+.password-input { position: relative; }
+.password-input input { padding-right: 44px; }
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 5px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #526173;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+.password-toggle svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+.auth-card .password-toggle, .patient-registration .password-toggle {
+  padding: 5px;
+  background: transparent;
+  color: #526173;
+}
+.password-toggle:focus-visible { outline: 3px solid #68c0b8; outline-offset: 2px; }
 .auth-card input:focus, button:focus, a:focus { outline: 3px solid #68c0b8; outline-offset: 2px; }
 .auth-card button {
   border: 0;
@@ -116,6 +149,47 @@ a { color: #087b72; }
 table { width: 100%; border-collapse: collapse; }
 th, td { border-bottom: 1px solid #e5ecef; padding: 10px; text-align: left; }
 .pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+.schedule-page { max-width: 1100px; margin: 0 auto; }
+.schedule-policy { color: #526173; }
+.schedule-grid { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 24px; margin-top: 20px; }
+.schedule-form, .schedule-list {
+  align-content: start;
+  display: grid;
+  gap: 10px;
+  padding: 20px;
+  border: 1px solid #dce5e8;
+  border-radius: 12px;
+  background: #fff;
+}
+.schedule-form input, .schedule-list-heading input {
+  width: 100%;
+  border: 1px solid #9aaaba;
+  border-radius: 6px;
+  padding: 9px 10px;
+}
+.schedule-form-actions, .schedule-row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.schedule-form button, .schedule-row-actions button {
+  border: 0;
+  border-radius: 6px;
+  padding: 9px 12px;
+  background: #087b72;
+  color: #fff;
+  cursor: pointer;
+}
+.schedule-form button:disabled { opacity: 0.55; cursor: not-allowed; }
+.schedule-form .secondary-button, .schedule-row-actions .secondary-button {
+  border: 1px solid #087b72;
+  background: #fff;
+  color: #087b72;
+}
+.schedule-form .danger-button, .schedule-row-actions .danger-button { background: #9b1c31; }
+.schedule-list-heading { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; }
+.schedule-list-heading h3 { grid-column: 1 / -1; margin: 0; }
+.schedule-list .table-wrap { min-width: 0; }
+.available-slot-picker { display: grid; gap: 10px; border: 1px solid #dce5e8; border-radius: 8px; padding: 16px; }
+.available-slot-picker input[type="date"] { width: 100%; padding: 9px 10px; border: 1px solid #9aaaba; border-radius: 6px; }
+.available-slot-options { display: grid; gap: 8px; }
+.available-slot-options label { display: flex; align-items: center; gap: 8px; }
 
 @media (max-width: 640px) {
   .app-header { align-items: flex-start; flex-direction: column; padding: 16px; }
@@ -124,5 +198,6 @@ th, td { border-bottom: 1px solid #e5ecef; padding: 10px; text-align: left; }
   .home-actions { flex-direction: column; }
   .home-page, .dashboard { margin: 16px auto; padding: 20px; }
   .management-grid { grid-template-columns: 1fr; }
+  .schedule-grid { grid-template-columns: 1fr; }
   .patient-search div { grid-template-columns: 1fr; }
 }

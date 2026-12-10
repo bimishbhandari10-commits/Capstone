@@ -11,6 +11,12 @@ from sqlalchemy.exc import ArgumentError
 BACKEND_DIR = Path(__file__).resolve().parent
 load_dotenv(BACKEND_DIR / '.env', override=False)
 
+def _operating_days(value: str) -> tuple[int, ...]:
+    try:
+        return tuple(int(day.strip()) for day in value.split(',') if day.strip())
+    except ValueError:
+        raise ValueError('CLINIC_OPERATING_DAYS must contain weekday numbers from 0 to 6.') from None
+
 
 def _environment(environ: Mapping[str, str] | None) -> Mapping[str, str]:
     return os.environ if environ is None else environ
@@ -220,3 +226,8 @@ class Config:
     SQLALCHEMY_ENGINE_OPTIONS = _ENGINE_OPTIONS
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SESSION_COOKIE_SECURE = os.getenv('COOKIE_SECURE', 'false').strip().lower() in {'1', 'true', 'yes', 'on'}
+    CLINIC_TIMEZONE = os.getenv('CLINIC_TIMEZONE', 'Asia/Kathmandu')
+    CLINIC_OPEN_TIME = os.getenv('CLINIC_OPEN_TIME', '09:00')
+    CLINIC_CLOSE_TIME = os.getenv('CLINIC_CLOSE_TIME', '17:00')
+    CLINIC_OPERATING_DAYS = _operating_days(os.getenv('CLINIC_OPERATING_DAYS', '0,1,2,3,4'))
+    APPOINTMENT_SLOT_MINUTES = int(os.getenv('APPOINTMENT_SLOT_MINUTES', '30'))

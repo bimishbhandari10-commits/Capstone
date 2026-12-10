@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import DoctorDirectory from '../../components/doctors/DoctorDirectory'
+import PasswordInput from '../../components/forms/PasswordInput'
 import { createPatient, getPatients } from '../../services/directoryApi'
 
 const emptyForm = { name: '', email: '', password: '', contactNumber: '' }
@@ -86,7 +87,7 @@ export default function PatientManagementPage() {
           <input id="patient-email" name="email" type="email" value={form.email} onChange={updateField} autoComplete="email" />
           {details.email && <p className="field-error">{details.email}</p>}
           <label htmlFor="patient-password">Temporary password</label>
-          <input id="patient-password" name="password" type="password" value={form.password} onChange={updateField} autoComplete="new-password" />
+          <PasswordInput id="patient-password" name="password" value={form.password} onChange={updateField} autoComplete="new-password" />
           {details.password && <p className="field-error">{details.password}</p>}
           <label htmlFor="patient-contact">Contact number (optional)</label>
           <input id="patient-contact" name="contactNumber" value={form.contactNumber} onChange={updateField} autoComplete="tel" />

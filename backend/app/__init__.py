@@ -25,6 +25,13 @@ def create_app(config_class=Config):
     app.config.setdefault('SESSION_TTL_MINUTES', 480)
     app.config.setdefault('LOGIN_RATE_LIMIT', 5)
     app.config.setdefault('LOGIN_RATE_WINDOW_SECONDS', 900)
+    app.config.setdefault('CLINIC_TIMEZONE', 'Asia/Kathmandu')
+    app.config.setdefault('CLINIC_OPEN_TIME', '09:00')
+    app.config.setdefault('CLINIC_CLOSE_TIME', '17:00')
+    app.config.setdefault('CLINIC_OPERATING_DAYS', (0, 1, 2, 3, 4))
+    app.config.setdefault('APPOINTMENT_SLOT_MINUTES', 30)
+    from app.schedule_policy import load_schedule_policy
+    load_schedule_policy(app.config)
 
     @app.errorhandler(404)
     def not_found(e):
@@ -51,5 +58,7 @@ def create_app(config_class=Config):
     app.register_blueprint(patients_bp)
     from app.controllers.doctors import doctors_bp
     app.register_blueprint(doctors_bp)
+    from app.controllers.slots import slots_bp
+    app.register_blueprint(slots_bp)
 
     return app

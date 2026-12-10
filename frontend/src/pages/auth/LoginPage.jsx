@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
+import PasswordInput from '../../components/forms/PasswordInput'
 
 const dashboardByRole = {
   patient: '/patient',
@@ -44,7 +45,7 @@ export default function LoginPage() {
         <label htmlFor="email">Email</label>
         <input id="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" />
         <label htmlFor="password">Password</label>
-        <input id="password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" />
+        <PasswordInput id="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" />
         <button type="submit" disabled={submitting}>{submitting ? 'Logging in...' : 'Log in'}</button>
         <p>New patient? <Link to="/register">Create an account</Link></p>
       </form>

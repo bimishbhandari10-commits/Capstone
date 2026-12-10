@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
+import PasswordInput from '../../components/forms/PasswordInput'
 
 export default function RegisterPage() {
   const { register } = useAuth()
@@ -47,7 +48,7 @@ export default function RegisterPage() {
         <input id="email" name="email" type="email" value={form.email} onChange={updateField} autoComplete="email" />
         {details.email && <p className="field-error">{details.email}</p>}
         <label htmlFor="password">Password</label>
-        <input id="password" name="password" type="password" value={form.password} onChange={updateField} autoComplete="new-password" />
+        <PasswordInput id="password" name="password" value={form.password} onChange={updateField} autoComplete="new-password" />
         {details.password && <p className="field-error">{details.password}</p>}
         <label htmlFor="contactNumber">Contact number (optional)</label>
         <input id="contactNumber" name="contactNumber" value={form.contactNumber} onChange={updateField} autoComplete="tel" />

@@ -17,7 +17,13 @@ export default function RoleDashboard() {
       {user.role === 'receptionist' && (
         <p><Link className="button-link" to="/receptionist/patients">Manage patients</Link></p>
       )}
-      <p className="dashboard-note">This portal is ready for F02. Feature operations will be enabled in later phases.</p>
+      {user.role === 'doctor' && (
+        <p><Link className="button-link" to="/doctor/schedule">Manage my schedule</Link></p>
+      )}
+      {user.role === 'administrator' && (
+        <p><Link className="button-link" to="/administrator/schedules">Manage schedules</Link></p>
+      )}
+      <p className="dashboard-note">Appointment and queue features will be available in later phases.</p>
     </section>
   )
 }

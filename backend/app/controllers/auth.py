@@ -22,6 +22,7 @@ from app.services.auth_service import (
     register_patient,
     user_payload,
 )
+from app.services.schedule_service import clinic_schedule_config
 
 auth_bp = Blueprint('auth', __name__, url_prefix='/api/v1/auth')
 
@@ -84,6 +85,7 @@ def register():
 
     try:
         user = register_patient(name, email, password, contact_number)
+        print("User registered successfully:", user)
         db.session.commit()
     except DuplicateEmailError:
         db.session.rollback()
@@ -191,7 +193,6 @@ def config():
     return jsonify({
         'data': {
             'clinicName': 'SmartCare Clinic',
-            'timezone': 'Asia/Kathmandu',
-            'slotDurationMinutes': 30,
+            **clinic_schedule_config(),
         }
     })
