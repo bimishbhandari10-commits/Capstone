@@ -21,8 +21,8 @@ React and Vite (frontend), Python Flask and SQLAlchemy (backend), MySQL 8.4 Inno
 ├── frontend/        # React source and dependencies
 ├── backend/         # Flask API and dependencies
 ├── database/        # Initial SQL schema and synthetic seed data
-├── docs/            # PRD, diagrams and team responsibilities
-├── tests/           # Planned tests
+├── docs/            # Product docs, implementation plan and progress
+├── tests/           # Cross-project tests
 ├── weekly-progress/ # Actual weekly progress records
 ├── .env.example
 ├── .gitignore
@@ -30,16 +30,50 @@ React and Vite (frontend), Python Flask and SQLAlchemy (backend), MySQL 8.4 Inno
 ```
 
 ## Current status
-The existing repository contains App.jsx, App.css and app.py. These files must be preserved and reviewed before integration. This documentation and SQL package provides a proposed development baseline; the application and database have not been verified together.
+F00 setup checks passed on 2026-12-09. F01 now configures PyMySQL for local MySQL and Railway public TCP, with certificate and hostname verification configured for Railway TLS. The backend still exposes only its health endpoint; ORM models, migrations, authentication and appointment/queue features are not implemented. No local `.env` or Railway connection variables are present, so the read-only MySQL connection check has not yet been run. See `docs/PROGRESS.md`.
 
-## Database setup
-1. Install or access MySQL 8.4 and open MySQL Workbench or the MySQL command-line client.
-2. Execute `database/01_schema.sql` in a local development instance.
-3. Execute `database/02_seed.sql` once on the newly created database.
-4. Execute `database/03_verify.sql` to inspect the sample records and constraints.
-5. Copy `.env.example` to a local `.env` file and supply local credentials. Configure the Flask application to read them before connecting.
+## Run locally
+Copy `.env.example` to the ignored repository-root `.env` and set either local MySQL `DB_*` values or Railway's `MYSQL_PUBLIC_URL`. Never commit `.env` or paste its contents into source files, frontend configuration or logs. For Railway, `MYSQL_PUBLIC_URL` enables TLS with certificate and hostname verification.
 
-See `database/README.md` for details. Application startup instructions will be updated after the existing source files and dependencies are reviewed.
+Use separate terminals from the repository root.
+
+Backend (Python 3.13 or a compatible version):
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+Set-Location backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe run.py
+```
+
+Frontend:
+```powershell
+Set-Location frontend
+npm install
+npm run dev
+```
+
+The Vite development server proxies `/api` to Flask at `http://localhost:5000`. With both servers running, verify the connection in PowerShell:
+```powershell
+Invoke-RestMethod http://localhost:5173/api/v1/health
+```
+The current health response is `{"status":"ok"}`. The health route does not verify database connectivity.
+
+To verify MySQL from the `backend/` directory, run:
+```powershell
+python -m scripts.check_database
+```
+This runs only `SELECT VERSION()` and `SELECT 1`; it makes no writes.
+
+Run checks from the repository root:
+```powershell
+python -m pytest
+npm --prefix frontend run lint
+npm --prefix frontend run build
+```
+
+## Database status
+Automated database tests must use `TEST_DATABASE_URL` for a separate MySQL database and must never target the shared Railway application database. The SQL files under `database/` are reference baseline scripts; the Flask app does not yet have ORM models or migrations. Do not run these scripts against an unknown database. The sample accounts are disabled and have no usable passwords. See `docs/DATABASE.md`, `docs/DECISIONS.md` and `database/README.md` for the current schema and connection requirements.
 
 ## Team workflow
 Use the shared repository and meaningful commits. Review changes before merging. See `docs/team-responsibilities.md` and `weekly-progress/README.md`.

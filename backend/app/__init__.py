@@ -9,8 +9,13 @@ migrate = Migrate()
 def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
+    if not app.config.get('SQLALCHEMY_DATABASE_URI'):
+        raise RuntimeError(
+            'Database is not configured. Set MYSQL_PUBLIC_URL or DB_HOST, DB_NAME and DB_USER in backend/.env.'
+        )
     db.init_app(app)
     migrate.init_app(app, db)
+    from app import models as _models  # Register ORM mappings for migrations and metadata.
 
     @app.errorhandler(404)
     def not_found(e):

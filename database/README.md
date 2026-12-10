@@ -1,6 +1,20 @@
 # Database baseline
-MySQL 8.4 / InnoDB. Run 01_schema.sql, 02_seed.sql and 03_verify.sql in order on a fresh local database. The schema and seed are intentionally not destructive or repeatable on an existing populated database. Seed accounts are disabled and have no usable passwords. A securely implemented registration or staff setup process is needed for login testing.
 
-The 11 tables follow PRD section 7. Unique constraints cover active reservations, queue entries, queue tokens and notification event keys. The Flask service must still enforce role/ownership checks, schedule overlap prevention, legal state transitions, atomic booking/rescheduling and queue allocation, and safe session handling. When rescheduling, delete the old reservation before changing the appointment slot and insert the new reservation in the same locked transaction. Configure UTC for all application database sessions. The seed uses a fictional 30-minute duration for demonstration only; clinic policy remains unconfirmed.
+The reference schema targets MySQL 8.4 / InnoDB and contains 12 tables, matching PRD
+section 7: roles, users, patients, doctors, slots, appointments, reservations, queue,
+daily_queue_counters, notifications, audit_logs and sessions. The previous “11
+tables” count was a documentation error.
 
-Expected seed: four roles, four disabled users, one patient, one doctor, two slots, one booked appointment, one reservation, one pending notification, no queue entries. Verification queries are inspection only, not automated test results. SQL has not been executed against a MySQL server in this environment. Review compatibility with existing app.py before integration.
+The SQL files are historical baseline/reference material. Alembic migrations are
+the planned runtime schema authority; do not run the scripts against an unknown or
+shared database. The schema and seed are not repeatable on an existing populated
+database. The seed accounts are disabled and have no usable passwords.
+
+The schema includes a composite reservation foreign key to ensure the appointment
+and slot match. Keep it along with the unique composite key on appointments. The
+seed's 30-minute interval is synthetic sample data, not an approved clinic policy.
+See `docs/DATABASE.md` for current connection and migration requirements.
+
+Expected reference seed: four roles, four disabled users, one patient, one doctor,
+two slots, one booked appointment, one reservation, one pending notification, and
+no queue entries. The SQL has not been applied to a MySQL server.
