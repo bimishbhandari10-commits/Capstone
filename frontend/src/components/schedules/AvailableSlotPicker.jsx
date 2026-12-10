@@ -7,7 +7,7 @@ import {
   getSlots,
 } from '../../services/scheduleApi'
 
-export default function AvailableSlotPicker({ value, onChange, disabled = false }) {
+export default function AvailableSlotPicker({ value, onChange, disabled = false, refreshKey = 0 }) {
   const [config, setConfig] = useState(null)
   const [configError, setConfigError] = useState('')
   const [doctorId, setDoctorId] = useState('')
@@ -32,7 +32,7 @@ export default function AvailableSlotPicker({ value, onChange, disabled = false 
     }
   }, [])
 
-  const queryKey = config && doctorId && date ? `${doctorId}:${date}` : ''
+  const queryKey = config && doctorId && date ? `${doctorId}:${date}:${refreshKey}` : ''
   const hasCurrentSlots = slotsResult.key === queryKey
   const slots = hasCurrentSlots ? slotsResult.items : []
   const error = hasCurrentSlots ? slotsResult.error : ''

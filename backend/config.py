@@ -231,3 +231,4 @@ class Config:
     CLINIC_CLOSE_TIME = os.getenv('CLINIC_CLOSE_TIME', '17:00')
     CLINIC_OPERATING_DAYS = _operating_days(os.getenv('CLINIC_OPERATING_DAYS', '0,1,2,3,4'))
     APPOINTMENT_SLOT_MINUTES = int(os.getenv('APPOINTMENT_SLOT_MINUTES', '30'))
+    REMINDER_LEAD_HOURS = int(os.getenv('REMINDER_LEAD_HOURS', '24'))

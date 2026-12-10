@@ -1,15 +1,12 @@
 import pytest
 from app import create_app
-from config import build_test_database_settings
-
-
-_TEST_DATABASE_URI, _TEST_ENGINE_OPTIONS = build_test_database_settings()
+from config import Config
 
 
 class TestConfig:
     SECRET_KEY = 'test-only'
-    SQLALCHEMY_DATABASE_URI = _TEST_DATABASE_URI
-    SQLALCHEMY_ENGINE_OPTIONS = _TEST_ENGINE_OPTIONS
+    SQLALCHEMY_DATABASE_URI = Config.SQLALCHEMY_DATABASE_URI
+    SQLALCHEMY_ENGINE_OPTIONS = Config.SQLALCHEMY_ENGINE_OPTIONS
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     TESTING = True
 

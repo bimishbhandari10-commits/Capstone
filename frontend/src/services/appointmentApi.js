@@ -1,0 +1,23 @@
+import api from './api'
+
+export async function createAppointment(payload, idempotencyKey) {
+  const { data } = await api.post('/appointments', payload, {
+    headers: { 'Idempotency-Key': idempotencyKey },
+  })
+  return data.data
+}
+
+export async function getAppointments({ startDate, endDate, status, patientId, page = 1, limit = 20 } = {}) {
+  const params = { page, limit }
+  if (startDate) params.start_date = startDate
+  if (endDate) params.end_date = endDate
+  if (status) params.status = status
+  if (patientId) params.patient_id = patientId
+  const { data } = await api.get('/appointments', { params })
+  return data.data
+}
+
+export async function getAppointment(appointmentId) {
+  const { data } = await api.get(`/appointments/${appointmentId}`)
+  return data.data.appointment
+}

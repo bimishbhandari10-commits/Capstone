@@ -7,6 +7,7 @@ import RoleDashboard from '../pages/RoleDashboard'
 import PatientManagementPage from '../pages/receptionist/PatientManagementPage'
 import DoctorSchedulePage from '../pages/doctor/DoctorSchedulePage'
 import AdminSchedulesPage from '../pages/admin/AdminSchedulesPage'
+import AppointmentManagementPage from '../pages/appointments/AppointmentManagementPage'
 import ProtectedRoute from '../components/auth/ProtectedRoute'
 import { useAuth } from '../hooks/useAuth'
 import { Navigate } from 'react-router-dom'
@@ -32,8 +33,16 @@ const router = createBrowserRouter([
         element: <ProtectedRoute roles={['patient']}><RoleDashboard /></ProtectedRoute>,
       },
       {
+        path: 'patient/appointments',
+        element: <ProtectedRoute roles={['patient']}><AppointmentManagementPage role="patient" /></ProtectedRoute>,
+      },
+      {
         path: 'receptionist',
         element: <ProtectedRoute roles={['receptionist']}><RoleDashboard /></ProtectedRoute>,
+      },
+      {
+        path: 'receptionist/appointments',
+        element: <ProtectedRoute roles={['receptionist']}><AppointmentManagementPage role="receptionist" /></ProtectedRoute>,
       },
       {
         path: 'receptionist/patients',
@@ -42,6 +51,10 @@ const router = createBrowserRouter([
       {
         path: 'doctor/schedule',
         element: <ProtectedRoute roles={['doctor']}><DoctorSchedulePage /></ProtectedRoute>,
+      },
+      {
+        path: 'doctor/appointments',
+        element: <ProtectedRoute roles={['doctor']}><AppointmentManagementPage role="doctor" /></ProtectedRoute>,
       },
       {
         path: 'administrator/schedules',

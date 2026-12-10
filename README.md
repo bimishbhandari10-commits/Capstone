@@ -29,10 +29,10 @@ React and Vite (frontend), Python Flask and SQLAlchemy (backend), MySQL 8.4 Inno
 ```
 
 ## Current status
-F00 setup checks passed on 2026-12-09. F01 is implemented and verified against the Railway MySQL database: 12 application tables are migrated, active fictional accounts and future slots are seeded, and backend tests pass. F02 authentication and authorization are verified. F03 receptionist patient management and the doctor directory are implemented and verified. F04 doctor schedule management and slot availability are in progress; isolated local MySQL integration/concurrency verification is still blocked. F05 booking, queue and later portal features remain pending.
+F00 setup checks passed on 2026-12-09. F01 is implemented and verified against the Railway MySQL database: 12 application tables are migrated, active fictional accounts and future slots are seeded, and backend tests pass. F02 authentication and authorization are verified. F03 receptionist patient management and the doctor directory are implemented and verified. F04 doctor schedule management and slot availability are verified, including opt-in Railway integration tests and Playwright availability checks. F05 appointment booking, lists and confirmation events are implemented and verified, including Railway booking/concurrency tests and patient/receptionist Playwright flows. Shared dashboards for all four roles are implemented using existing API data; lint/build pass, with browser validation pending. See `docs/PROGRESS.md`.
 
 ## Run locally
-Keep the environment file at `backend/.env`. Copy `backend/.env.example` to `backend/.env` and set either local MySQL `DB_*` values or Railway's `MYSQL_PUBLIC_URL`. Never commit `.env` or paste its contents into source files, frontend configuration or logs. Railway public TCP uses TLS; `DB_SSL_VERIFY` can enable verified certificates when a trusted CA is configured.
+Keep the existing Railway connection in `backend/.env`; this project uses Railway MySQL only, including for database-backed tests. Do not point the app or tests at a local or alternate database. Never commit `.env` or paste its contents into source files, frontend configuration or logs. Railway public TCP uses TLS; `DB_SSL_VERIFY` can enable verified certificates when a trusted CA is configured.
 
 Use separate terminals from the repository root.
 
@@ -72,7 +72,15 @@ npm --prefix frontend run build
 ```
 
 ## Database status
-Automated database tests must use `TEST_DATABASE_URL` for a separate MySQL database and must never target the shared Railway application database. The SQL files under `database/` are reference baseline scripts; the Flask app does not yet have ORM models or migrations. Do not run these scripts against an unknown database. The sample accounts are disabled and have no usable passwords. See `docs/DATABASE.md`, `docs/DECISIONS.md` and `database/README.md` for the current schema and connection requirements.
+Use only the configured Railway MySQL connection for database-backed project tests. The default backend suite makes no Railway test writes; the F04 and F05 integration tests are skipped unless `SMARTCARE_RAILWAY_TEST_WRITES=YES` is explicitly set. Those tests verify the Railway host and selected schema, create synthetic records, and clean up only the exact rows they create. They never drop or truncate tables. The SQL files under `database/` are reference baseline scripts; do not run them against the active database. The sample accounts are disabled and have no usable passwords.
+
+Run the opt-in F04 and F05 integration checks from the repository root in PowerShell:
+```powershell
+$env:SMARTCARE_RAILWAY_TEST_WRITES = "YES"
+python -m pytest backend\tests\test_f04_railway_integration.py -q
+python -m pytest backend\tests\test_f05_railway_integration.py -q
+Remove-Item Env:\SMARTCARE_RAILWAY_TEST_WRITES
+```
 
 ## Team workflow
 Use the shared repository and meaningful commits. Review changes before merging. See `docs/team-responsibilities.md` and `weekly-progress/README.md`.

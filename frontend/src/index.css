@@ -35,7 +35,7 @@ a { color: #087b72; }
   cursor: pointer;
 }
 .app-main { width: min(1120px, calc(100% - 32px)); margin: 32px auto; }
-.home-page, .dashboard {
+.home-page {
   max-width: 760px;
   margin: 48px auto;
   padding: 32px;
@@ -117,7 +117,87 @@ a { color: #087b72; }
 .form-error { color: #9b1c31; background: #fff1f3; padding: 10px; border-radius: 6px; }
 .form-success { color: #176b45; background: #edf8f1; padding: 10px; border-radius: 6px; }
 .field-error { color: #9b1c31; font-size: 14px; }
-.dashboard-note { margin-top: 16px; color: #526173; }
+.dashboard-page { max-width: 1100px; margin: 0 auto; display: grid; gap: 20px; }
+.dashboard-heading { display: grid; gap: 8px; }
+.dashboard-heading h2, .dashboard-heading p { margin: 0; }
+.dashboard-heading h2 { font-size: 30px; }
+.dashboard-heading > p:last-child { color: #526173; }
+.dashboard-eyebrow {
+  color: #087b72;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.dashboard-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 16px;
+}
+.dashboard-stat-card, .dashboard-panel {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid #dce5e8;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(16, 42, 67, 0.06);
+}
+.dashboard-stat-card h3, .dashboard-panel h3 { margin: 0 0 12px; }
+.dashboard-stat-card h3 { color: #526173; font-size: 14px; }
+.dashboard-stat-value {
+  margin: 0;
+  color: #102a43;
+  font-size: clamp(22px, 3vw, 30px);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.dashboard-stat-detail { margin: 8px 0 0; color: #526173; font-size: 14px; }
+.dashboard-content-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.dashboard-panel > p { color: #526173; line-height: 1.6; }
+.dashboard-appointment-list, .dashboard-action-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dashboard-appointment-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid #e5ecef;
+}
+.dashboard-appointment-item:first-child { border-top: 0; padding-top: 0; }
+.dashboard-appointment-name, .dashboard-appointment-detail { margin: 0; }
+.dashboard-appointment-name { font-weight: 700; }
+.dashboard-appointment-detail, .dashboard-appointment-time span {
+  margin-top: 4px;
+  color: #526173;
+  font-size: 14px;
+}
+.dashboard-appointment-time { display: grid; justify-items: end; gap: 4px; text-align: right; }
+.dashboard-appointment-time time { font-weight: 600; }
+.dashboard-empty { margin: 0; color: #526173; }
+.dashboard-action-card {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid #dce5e8;
+  border-radius: 8px;
+  background: #fff;
+  color: #172033;
+  text-decoration: none;
+}
+.dashboard-action-card span:first-child { color: #087b72; font-weight: 700; }
+.dashboard-action-card span:last-child { color: #526173; font-size: 14px; }
+.dashboard-action-card:hover { border-color: #087b72; background: #f7fafb; }
+.dashboard-action-card:focus-visible { outline: 3px solid #68c0b8; outline-offset: 2px; }
 .management-page { max-width: 1100px; margin: 0 auto; }
 .management-grid { display: grid; grid-template-columns: 340px 1fr; gap: 24px; margin-top: 24px; }
 .patient-registration, .patient-results {
@@ -190,14 +270,63 @@ th, td { border-bottom: 1px solid #e5ecef; padding: 10px; text-align: left; }
 .available-slot-picker input[type="date"] { width: 100%; padding: 9px 10px; border: 1px solid #9aaaba; border-radius: 6px; }
 .available-slot-options { display: grid; gap: 8px; }
 .available-slot-options label { display: flex; align-items: center; gap: 8px; }
+.appointments-page { max-width: 1100px; margin: 0 auto; }
+.appointment-booking, .appointment-list {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  margin: 20px 0;
+  padding: 20px;
+  border: 1px solid #dce5e8;
+  border-radius: 12px;
+  background: #fff;
+}
+.appointment-booking > input, .appointment-booking > select {
+  width: 100%;
+  border: 1px solid #9aaaba;
+  border-radius: 6px;
+  padding: 9px 10px;
+}
+.appointment-patient-search { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.appointment-patient-search input {
+  min-width: 0;
+  border: 1px solid #9aaaba;
+  border-radius: 6px;
+  padding: 9px 10px;
+}
+.appointment-booking > button, .appointment-list button {
+  width: fit-content;
+  border: 0;
+  border-radius: 6px;
+  padding: 9px 12px;
+  background: #087b72;
+  color: #fff;
+  cursor: pointer;
+}
+.appointment-booking > button:disabled, .appointment-list button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.appointment-list .secondary-button {
+  border: 1px solid #087b72;
+  background: #fff;
+  color: #087b72;
+}
+.appointment-details { padding: 16px; border-left: 4px solid #087b72; background: #f7fafb; }
+.appointment-details h4 { margin: 0 0 8px; }
+.appointment-details p { margin: 6px 0; }
 
 @media (max-width: 640px) {
   .app-header { align-items: flex-start; flex-direction: column; padding: 16px; }
   .app-header nav { flex-wrap: wrap; }
   .app-main { width: calc(100% - 24px); margin: 16px auto; }
   .home-actions { flex-direction: column; }
-  .home-page, .dashboard { margin: 16px auto; padding: 20px; }
+  .home-page { margin: 16px auto; padding: 20px; }
+  .dashboard-content-grid { grid-template-columns: 1fr; }
+  .dashboard-appointment-item { align-items: flex-start; flex-direction: column; }
+  .dashboard-appointment-time { justify-items: start; text-align: left; }
   .management-grid { grid-template-columns: 1fr; }
   .schedule-grid { grid-template-columns: 1fr; }
   .patient-search div { grid-template-columns: 1fr; }
+  .appointment-patient-search { grid-template-columns: 1fr; }
 }

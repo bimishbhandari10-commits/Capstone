@@ -30,6 +30,13 @@ def create_app(config_class=Config):
     app.config.setdefault('CLINIC_CLOSE_TIME', '17:00')
     app.config.setdefault('CLINIC_OPERATING_DAYS', (0, 1, 2, 3, 4))
     app.config.setdefault('APPOINTMENT_SLOT_MINUTES', 30)
+    app.config.setdefault('REMINDER_LEAD_HOURS', 24)
+    if (
+        isinstance(app.config['REMINDER_LEAD_HOURS'], bool)
+        or not isinstance(app.config['REMINDER_LEAD_HOURS'], int)
+        or app.config['REMINDER_LEAD_HOURS'] < 1
+    ):
+        raise ValueError('REMINDER_LEAD_HOURS must be a positive integer.')
     from app.schedule_policy import load_schedule_policy
     load_schedule_policy(app.config)
 
@@ -60,5 +67,7 @@ def create_app(config_class=Config):
     app.register_blueprint(doctors_bp)
     from app.controllers.slots import slots_bp
     app.register_blueprint(slots_bp)
+    from app.controllers.appointments import appointments_bp
+    app.register_blueprint(appointments_bp)
 
     return app

@@ -209,9 +209,9 @@ def update_slot(slot_id: int, start_at, end_at, actor: User):
     _lock_doctor(existing.doctor_id)
     try:
         slot = _get_managed_slot(slot_id, actor)
-        _ensure_future_slot(slot)
         if _has_appointment(slot_id):
             raise ScheduleError('A slot referenced by an appointment cannot be changed.', 'SLOT_REFERENCED', 409)
+        _ensure_future_slot(slot)
 
         start_utc, end_utc = _validate_slot_window(start_at, end_at)
         _ensure_no_overlap(slot.doctor_id, start_utc, end_utc, exclude_slot_id=slot_id)
@@ -241,9 +241,9 @@ def delete_slot(slot_id: int, actor: User):
     _lock_doctor(existing.doctor_id)
     try:
         slot = _get_managed_slot(slot_id, actor)
-        _ensure_future_slot(slot)
         if _has_appointment(slot_id):
             raise ScheduleError('A slot referenced by an appointment cannot be deleted.', 'SLOT_REFERENCED', 409)
+        _ensure_future_slot(slot)
         db.session.delete(slot)
         db.session.commit()
     except ScheduleError:
