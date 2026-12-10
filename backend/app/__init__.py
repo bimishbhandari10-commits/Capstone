@@ -16,6 +16,15 @@ def create_app(config_class=Config):
     db.init_app(app)
     migrate.init_app(app, db)
     from app import models as _models  # Register ORM mappings for migrations and metadata.
+    app.config.setdefault('SESSION_COOKIE_NAME', 'smartcare_session')
+    app.config.setdefault('SESSION_COOKIE_HTTPONLY', True)
+    app.config.setdefault('SESSION_COOKIE_SAMESITE', 'Lax')
+    app.config.setdefault('SESSION_COOKIE_SECURE', app.config.get('COOKIE_SECURE', False))
+    app.config.setdefault('CSRF_COOKIE_NAME', 'smartcare_csrf')
+    app.config.setdefault('CSRF_HEADER_NAME', 'X-CSRF-Token')
+    app.config.setdefault('SESSION_TTL_MINUTES', 480)
+    app.config.setdefault('LOGIN_RATE_LIMIT', 5)
+    app.config.setdefault('LOGIN_RATE_WINDOW_SECONDS', 900)
 
     @app.errorhandler(404)
     def not_found(e):
@@ -24,8 +33,23 @@ def create_app(config_class=Config):
     @app.errorhandler(500)
     def server_error(e):
         return jsonify({'error': {'code': 'SERVER_ERROR', 'message': 'Internal server error'}}), 500
+    @app.errorhandler(401)
+    def unauthorized(e):
+        return jsonify({'error': {'code': 'UNAUTHORIZED', 'message': 'Authentication required'}}), 401
+    @app.errorhandler(403)
+    def forbidden(e):
+        return jsonify({'error': {'code': 'FORBIDDEN', 'message': 'You are not allowed to perform this action'}}), 403
+    @app.errorhandler(422)
+    def unprocessable(e):
+        return jsonify({'error': {'code': 'VALIDATION_ERROR', 'message': 'Invalid input'}}), 422
 
     from app.controllers.health import health_bp
     app.register_blueprint(health_bp)
+    from app.controllers.auth import auth_bp
+    app.register_blueprint(auth_bp)
+    from app.controllers.patients import patients_bp
+    app.register_blueprint(patients_bp)
+    from app.controllers.doctors import doctors_bp
+    app.register_blueprint(doctors_bp)
 
     return app

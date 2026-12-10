@@ -24,23 +24,22 @@ React and Vite (frontend), Python Flask and SQLAlchemy (backend), MySQL 8.4 Inno
 ├── docs/            # Product docs, implementation plan and progress
 ├── tests/           # Cross-project tests
 ├── weekly-progress/ # Actual weekly progress records
-├── .env.example
 ├── .gitignore
 └── README.md
 ```
 
 ## Current status
-F00 setup checks passed on 2026-12-09. F01 now configures PyMySQL for local MySQL and Railway public TCP, with certificate and hostname verification configured for Railway TLS. The backend still exposes only its health endpoint; ORM models, migrations, authentication and appointment/queue features are not implemented. No local `.env` or Railway connection variables are present, so the read-only MySQL connection check has not yet been run. See `docs/PROGRESS.md`.
+F00 setup checks passed on 2026-12-09. F01 is implemented and verified against the Railway MySQL database: 12 application tables are migrated, active fictional accounts and future slots are seeded, and backend tests pass. F02 authentication and authorization are verified. F03 receptionist patient management and the doctor directory are implemented and verified; scheduling, booking, queue and later portal features remain pending.
 
 ## Run locally
-Copy `.env.example` to the ignored repository-root `.env` and set either local MySQL `DB_*` values or Railway's `MYSQL_PUBLIC_URL`. Never commit `.env` or paste its contents into source files, frontend configuration or logs. For Railway, `MYSQL_PUBLIC_URL` enables TLS with certificate and hostname verification.
+Keep the environment file at `backend/.env`. Copy `backend/.env.example` to `backend/.env` and set either local MySQL `DB_*` values or Railway's `MYSQL_PUBLIC_URL`. Never commit `.env` or paste its contents into source files, frontend configuration or logs. Railway public TCP uses TLS; `DB_SSL_VERIFY` can enable verified certificates when a trusted CA is configured.
 
 Use separate terminals from the repository root.
 
 Backend (Python 3.13 or a compatible version):
 ```powershell
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 Set-Location backend
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe run.py

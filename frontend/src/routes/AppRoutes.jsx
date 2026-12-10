@@ -1,12 +1,51 @@
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import Layout from '../components/layout/Layout'
 import HomePage from '../pages/HomePage'
+import LoginPage from '../pages/auth/LoginPage'
+import RegisterPage from '../pages/auth/RegisterPage'
+import RoleDashboard from '../pages/RoleDashboard'
+import PatientManagementPage from '../pages/receptionist/PatientManagementPage'
+import ProtectedRoute from '../components/auth/ProtectedRoute'
+import { useAuth } from '../hooks/useAuth'
+import { Navigate } from 'react-router-dom'
+
+function DashboardRedirect() {
+  const { user, loading } = useAuth()
+  if (loading) return <p role="status">Restoring session...</p>
+  if (!user) return <Navigate to="/login" replace />
+  return <Navigate to={`/${user.role}`} replace />
+}
 
 const router = createBrowserRouter([
   {
     path: '/',
     element: <Layout />,
-    children: [{ index: true, element: <HomePage /> }],
+    children: [
+      { index: true, element: <HomePage /> },
+      { path: 'login', element: <LoginPage /> },
+      { path: 'register', element: <RegisterPage /> },
+      { path: 'dashboard', element: <DashboardRedirect /> },
+      {
+        path: 'patient',
+        element: <ProtectedRoute roles={['patient']}><RoleDashboard /></ProtectedRoute>,
+      },
+      {
+        path: 'receptionist',
+        element: <ProtectedRoute roles={['receptionist']}><RoleDashboard /></ProtectedRoute>,
+      },
+      {
+        path: 'receptionist/patients',
+        element: <ProtectedRoute roles={['receptionist']}><PatientManagementPage /></ProtectedRoute>,
+      },
+      {
+        path: 'doctor',
+        element: <ProtectedRoute roles={['doctor']}><RoleDashboard /></ProtectedRoute>,
+      },
+      {
+        path: 'administrator',
+        element: <ProtectedRoute roles={['administrator']}><RoleDashboard /></ProtectedRoute>,
+      },
+    ],
   },
 ])
 

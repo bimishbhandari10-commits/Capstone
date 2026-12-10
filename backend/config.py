@@ -219,3 +219,4 @@ class Config:
     SQLALCHEMY_DATABASE_URI = _DATABASE_URI
     SQLALCHEMY_ENGINE_OPTIONS = _ENGINE_OPTIONS
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+    SESSION_COOKIE_SECURE = os.getenv('COOKIE_SECURE', 'false').strip().lower() in {'1', 'true', 'yes', 'on'}

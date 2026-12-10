@@ -3,6 +3,7 @@ from enum import Enum
 
 from sqlalchemy import (
     Boolean,
+    BigInteger,
     CheckConstraint,
     Date,
     DateTime,
@@ -13,6 +14,7 @@ from sqlalchemy import (
     Integer,
     JSON,
     String,
+    text,
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -61,13 +63,18 @@ class Role(db.Model):
 class User(db.Model):
     __tablename__ = 'users'
 
-    user_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     role_id: Mapped[int] = mapped_column(ForeignKey('roles.role_id'), nullable=False)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     email: Mapped[str] = mapped_column(String(254), unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
-    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text('TRUE'))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=datetime.utcnow,
+        server_default=text('CURRENT_TIMESTAMP'),
+    )
 
     role: Mapped['Role'] = relationship(back_populates='users')
     patient: Mapped['Patient | None'] = relationship(back_populates='user', uselist=False)
@@ -79,8 +86,8 @@ class User(db.Model):
 class Patient(db.Model):
     __tablename__ = 'patients'
 
-    patient_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey('users.user_id'), unique=True, nullable=False)
+    patient_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey('users.user_id'), unique=True, nullable=False)
     contact_number: Mapped[str | None] = mapped_column(String(30))
 
     user: Mapped['User'] = relationship(back_populates='patient')
@@ -90,8 +97,8 @@ class Patient(db.Model):
 class Doctor(db.Model):
     __tablename__ = 'doctors'
 
-    doctor_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey('users.user_id'), unique=True, nullable=False)
+    doctor_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey('users.user_id'), unique=True, nullable=False)
     specialisation: Mapped[str] = mapped_column(String(100), nullable=False)
 
     user: Mapped['User'] = relationship(back_populates='doctor')
@@ -106,14 +113,18 @@ class Slot(db.Model):
         CheckConstraint('end_at > start_at', name='ck_slots_end_after_start'),
     )
 
-    slot_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    doctor_id: Mapped[int] = mapped_column(ForeignKey('doctors.doctor_id'), nullable=False)
+    slot_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    doctor_id: Mapped[int] = mapped_column(BigInteger, ForeignKey('doctors.doctor_id'), nullable=False)
     start_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     end_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     doctor: Mapped['Doctor'] = relationship(back_populates='slots')
     appointments: Mapped[list['Appointment']] = relationship(back_populates='slot')
-    reservation: Mapped['Reservation | None'] = relationship(back_populates='slot', uselist=False)
+    reservation: Mapped['Reservation | None'] = relationship(
+        back_populates='slot',
+        uselist=False,
+        overlaps='appointment,reservation',
+    )
 
 
 class Appointment(db.Model):
@@ -123,21 +134,36 @@ class Appointment(db.Model):
         Index('ix_appointments_status', 'status'),
     )
 
-    appointment_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    patient_id: Mapped[int] = mapped_column(ForeignKey('patients.patient_id'), nullable=False)
-    slot_id: Mapped[int] = mapped_column(ForeignKey('slots.slot_id'), nullable=False)
+    appointment_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    patient_id: Mapped[int] = mapped_column(BigInteger, ForeignKey('patients.patient_id'), nullable=False)
+    slot_id: Mapped[int] = mapped_column(BigInteger, ForeignKey('slots.slot_id'), nullable=False)
     status: Mapped[AppointmentStatus] = mapped_column(
         SqlEnum(AppointmentStatus, native_enum=True, values_callable=lambda enum: [item.value for item in enum]),
         nullable=False,
         default=AppointmentStatus.BOOKED,
     )
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=datetime.utcnow,
+        server_default=text('CURRENT_TIMESTAMP'),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow,
+        server_default=text('CURRENT_TIMESTAMP'),
+    )
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
 
     patient: Mapped['Patient'] = relationship(back_populates='appointments')
     slot: Mapped['Slot'] = relationship(back_populates='appointments')
-    reservation: Mapped['Reservation | None'] = relationship(back_populates='appointment', uselist=False)
+    reservation: Mapped['Reservation | None'] = relationship(
+        back_populates='appointment',
+        uselist=False,
+        overlaps='slot,reservation',
+    )
     queue_entry: Mapped['Queue | None'] = relationship(back_populates='appointment', uselist=False)
     notifications: Mapped[list['Notification']] = relationship(back_populates='appointment')
 
@@ -145,8 +171,8 @@ class Appointment(db.Model):
 class Reservation(db.Model):
     __tablename__ = 'reservations'
 
-    slot_id: Mapped[int] = mapped_column(primary_key=True)
-    appointment_id: Mapped[int] = mapped_column(unique=True, nullable=False)
+    slot_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    appointment_id: Mapped[int] = mapped_column(BigInteger, unique=True, nullable=False)
 
     __table_args__ = (
         ForeignKeyConstraint(
@@ -161,8 +187,8 @@ class Reservation(db.Model):
         ),
     )
 
-    slot: Mapped['Slot'] = relationship(back_populates='reservation')
-    appointment: Mapped['Appointment'] = relationship(back_populates='reservation')
+    slot: Mapped['Slot'] = relationship(back_populates='reservation', overlaps='reservation')
+    appointment: Mapped['Appointment'] = relationship(back_populates='reservation', overlaps='reservation,slot')
 
 
 class Queue(db.Model):
@@ -173,9 +199,9 @@ class Queue(db.Model):
         Index('ix_queue_doctor_date_state', 'doctor_id', 'clinic_date', 'state'),
     )
 
-    queue_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    appointment_id: Mapped[int] = mapped_column(ForeignKey('appointments.appointment_id'), unique=True, nullable=False)
-    doctor_id: Mapped[int] = mapped_column(ForeignKey('doctors.doctor_id'), nullable=False)
+    queue_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    appointment_id: Mapped[int] = mapped_column(BigInteger, ForeignKey('appointments.appointment_id'), unique=True, nullable=False)
+    doctor_id: Mapped[int] = mapped_column(BigInteger, ForeignKey('doctors.doctor_id'), nullable=False)
     clinic_date: Mapped[date] = mapped_column(Date, nullable=False)
     token_number: Mapped[int] = mapped_column(Integer, nullable=False)
     state: Mapped[QueueState] = mapped_column(
@@ -196,7 +222,7 @@ class Queue(db.Model):
 class DailyQueueCounter(db.Model):
     __tablename__ = 'daily_queue_counters'
 
-    doctor_id: Mapped[int] = mapped_column(ForeignKey('doctors.doctor_id'), primary_key=True)
+    doctor_id: Mapped[int] = mapped_column(BigInteger, ForeignKey('doctors.doctor_id'), primary_key=True)
     clinic_date: Mapped[date] = mapped_column(Date, primary_key=True)
     next_token: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
 
@@ -207,8 +233,8 @@ class Notification(db.Model):
         Index('ix_notifications_status_due_at', 'status', 'due_at'),
     )
 
-    notification_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    appointment_id: Mapped[int] = mapped_column(ForeignKey('appointments.appointment_id'), nullable=False)
+    notification_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    appointment_id: Mapped[int] = mapped_column(BigInteger, ForeignKey('appointments.appointment_id'), nullable=False)
     event_key: Mapped[str] = mapped_column(String(190), unique=True, nullable=False)
     type: Mapped[NotificationType] = mapped_column(
         SqlEnum(NotificationType, native_enum=True, values_callable=lambda enum: [item.value for item in enum]),
@@ -229,12 +255,17 @@ class Notification(db.Model):
 class AuditLog(db.Model):
     __tablename__ = 'audit_logs'
 
-    log_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    user_id: Mapped[int | None] = mapped_column(ForeignKey('users.user_id'))
+    log_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey('users.user_id'))
     action: Mapped[str] = mapped_column(String(80), nullable=False)
     resource_type: Mapped[str] = mapped_column(String(80), nullable=False)
-    resource_id: Mapped[int | None] = mapped_column(Integer)
-    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    resource_id: Mapped[int | None] = mapped_column(BigInteger)
+    timestamp: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=datetime.utcnow,
+        server_default=text('CURRENT_TIMESTAMP'),
+    )
     audit_metadata: Mapped[dict | None] = mapped_column('metadata', JSON)
 
     user: Mapped['User | None'] = relationship(back_populates='audit_logs')
@@ -244,7 +275,7 @@ class Session(db.Model):
     __tablename__ = 'sessions'
 
     session_id: Mapped[str] = mapped_column(String(128), primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey('users.user_id'), nullable=False)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey('users.user_id'), nullable=False)
     expiry: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
