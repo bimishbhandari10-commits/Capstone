@@ -43,13 +43,13 @@ export async function createWalkIn(payload, idempotencyKey) {
   return data.data
 }
 
-export async function getAppointments({ startDate, endDate, status, patientId, page = 1, limit = 20 } = {}) {
+export async function getAppointments({ startDate, endDate, status, patientId, page = 1, limit = 20, signal } = {}) {
   const params = { page, limit }
   if (startDate) params.start_date = startDate
   if (endDate) params.end_date = endDate
   if (status) params.status = status
   if (patientId) params.patient_id = patientId
-  const { data } = await api.get('/appointments', { params })
+  const { data } = await api.get('/appointments', { params, signal })
   return data.data
 }
 

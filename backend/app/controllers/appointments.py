@@ -25,6 +25,10 @@ from app.services.arrival_service import (
     check_in_appointment,
     mark_no_show,
 )
+from app.services.queue_service import (
+    QueueError,
+    get_appointment_queue,
+)
 
 
 appointments_bp = Blueprint('appointments', __name__, url_prefix='/api/v1/appointments')
@@ -43,6 +47,16 @@ def _appointment_error(error: AppointmentError):
 
 
 def _arrival_error(error: ArrivalError):
+    db.session.rollback()
+    return jsonify({
+        'error': {
+            'code': error.code,
+            'message': str(error),
+        }
+    }), error.status
+
+
+def _queue_error(error: QueueError):
     db.session.rollback()
     return jsonify({
         'error': {
@@ -172,6 +186,17 @@ def get_appointment_detail(appointment_id: int):
     except AppointmentError as error:
         return _appointment_error(error)
     return jsonify({'data': {'appointment': appointment_payload(appointment, actor)}})
+
+
+@appointments_bp.route('/<int:appointment_id>/queue', methods=['GET'])
+@require_roles(*READ_ROLES)
+def get_appointment_queue_route(appointment_id: int):
+    actor = get_current_user()
+    try:
+        entry = get_appointment_queue(appointment_id, actor)
+    except QueueError as error:
+        return _queue_error(error)
+    return jsonify({'data': {'queue': entry}})
 
 
 @appointments_bp.route('/<int:appointment_id>/cancel', methods=['POST'])

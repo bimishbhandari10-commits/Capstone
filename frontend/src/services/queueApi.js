@@ -1,12 +1,17 @@
 import api from './api'
 
-export async function getQueue({ doctorId, date, state } = {}) {
+export async function getQueue({ doctorId, date, state, signal } = {}) {
   const params = {}
   if (doctorId) params.doctor_id = doctorId
   if (date) params.date = date
   if (state) params.state = state
-  const { data } = await api.get('/queue', { params })
+  const { data } = await api.get('/queue', { params, signal })
   return data.data
+}
+
+export async function getAppointmentQueue(appointmentId, { signal } = {}) {
+  const { data } = await api.get(`/appointments/${appointmentId}/queue`, { signal })
+  return data.data.queue
 }
 
 export async function callNext({ date } = {}) {

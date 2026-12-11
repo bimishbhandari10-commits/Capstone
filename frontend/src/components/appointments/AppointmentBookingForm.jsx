@@ -1,4 +1,5 @@
 import AvailableSlotPicker from '../schedules/AvailableSlotPicker'
+import Card from '../ui/Card'
 
 export default function AppointmentBookingForm({
   receptionist,
@@ -20,8 +21,16 @@ export default function AppointmentBookingForm({
   onBook,
 }) {
   return (
-    <form className="appointment-booking" onSubmit={onBook}>
-      <h3>{receptionist ? 'Book for a patient' : 'Book an appointment'}</h3>
+    <Card
+      as="form"
+      className="appointment-booking"
+      icon="calendar"
+      title={receptionist ? 'Book for a patient' : 'Book an appointment'}
+      onSubmit={onBook}
+    >
+      <p className="appointment-booking-hint">
+        Pick a patient and an open slot, then confirm. Slots are shown in the clinic timezone.
+      </p>
       {bookingError && <p className="form-error" role="alert">{bookingError}</p>}
       {success && <p className="form-success" role="status">{success}</p>}
       {configError && <p className="form-error" role="alert">{configError}</p>}
@@ -42,7 +51,7 @@ export default function AppointmentBookingForm({
               Search
             </button>
           </div>
-          {patientsLoading && <p role="status">Loading patients...</p>}
+          {patientsLoading && <p className="dash-muted" role="status">Loading patients…</p>}
           {patientsError && <p className="form-error" role="alert">{patientsError}</p>}
           {!patientsLoading && !patientsError && (
             <>
@@ -60,7 +69,7 @@ export default function AppointmentBookingForm({
                   </option>
                 ))}
               </select>
-              {patients.length === 0 && <p>No patients found.</p>}
+              {patients.length === 0 && <p className="dash-muted">No patients found.</p>}
             </>
           )}
         </>
@@ -72,9 +81,11 @@ export default function AppointmentBookingForm({
         refreshKey={refresh}
         idPrefix="booking-slot"
       />
-      <button type="submit" disabled={submitting || !selectedSlotId || (receptionist && !selectedPatientId)}>
-        {submitting ? 'Booking...' : 'Confirm booking'}
-      </button>
-    </form>
+      <div className="appointment-booking-actions">
+        <button type="submit" disabled={submitting || !selectedSlotId || (receptionist && !selectedPatientId)}>
+          {submitting ? 'Booking…' : 'Confirm booking'}
+        </button>
+      </div>
+    </Card>
   )
 }

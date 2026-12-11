@@ -7,6 +7,8 @@ import AppointmentNoShowDialog from '../../components/appointments/AppointmentNo
 import AppointmentRescheduleDialog from '../../components/appointments/AppointmentRescheduleDialog'
 import AppointmentTable from '../../components/appointments/AppointmentTable'
 import WalkInSection from '../../components/appointments/WalkInSection'
+import Card from '../../components/ui/Card'
+import PageHeader from '../../components/ui/PageHeader'
 import { useAppointments } from '../../hooks/useAppointments'
 import { useAppointmentDetails } from '../../hooks/useAppointmentDetails'
 import { useBooking } from '../../hooks/useBooking'
@@ -21,9 +23,28 @@ import {
 } from '../../services/appointmentApi'
 import { requestErrorMessage } from '../../utils/appointmentHelpers'
 
+const ROLE_CONTENT = {
+  receptionist: {
+    eyebrow: 'SmartCare · Reception',
+    title: 'Appointments',
+    description: 'Book visits on behalf of patients, check them in, and manage cancellations or no-shows.',
+  },
+  doctor: {
+    eyebrow: 'SmartCare · Doctor',
+    title: 'My appointments',
+    description: 'Every appointment booked against your schedule.',
+  },
+  patient: {
+    eyebrow: 'SmartCare · Patient',
+    title: 'My appointments',
+    description: 'Book a new visit and manage the appointments you already hold.',
+  },
+}
+
 export default function AppointmentManagementPage({ role }) {
   const receptionist = role === 'receptionist'
   const canBook = role === 'patient' || receptionist
+  const content = ROLE_CONTENT[role] || ROLE_CONTENT.patient
 
   const { appointments, loading: appointmentsLoading, error: appointmentsError, refresh: refreshAppointments } = useAppointments()
   const { timezone, error: configError } = useClinicConfig()
@@ -35,24 +56,17 @@ export default function AppointmentManagementPage({ role }) {
   })
   const details = useAppointmentDetails()
 
+  const [notice, setNotice] = useState(null)
   const [cancellationTarget, setCancellationTarget] = useState(null)
-  const [cancellationError, setCancellationError] = useState('')
-  const [cancellationSuccess, setCancellationSuccess] = useState('')
   const [cancellationDialogError, setCancellationDialogError] = useState('')
   const [cancellationSubmitting, setCancellationSubmitting] = useState(false)
   const [rescheduleTarget, setRescheduleTarget] = useState(null)
-  const [rescheduleError, setRescheduleError] = useState('')
-  const [rescheduleSuccess, setRescheduleSuccess] = useState('')
   const [rescheduleDialogError, setRescheduleDialogError] = useState('')
   const [rescheduleSubmitting, setRescheduleSubmitting] = useState(false)
   const [checkInTarget, setCheckInTarget] = useState(null)
-  const [checkInError, setCheckInError] = useState('')
-  const [checkInSuccess, setCheckInSuccess] = useState('')
   const [checkInDialogError, setCheckInDialogError] = useState('')
   const [checkInSubmitting, setCheckInSubmitting] = useState(false)
   const [noShowTarget, setNoShowTarget] = useState(null)
-  const [noShowError, setNoShowError] = useState('')
-  const [noShowSuccess, setNoShowSuccess] = useState('')
   const [noShowDialogError, setNoShowDialogError] = useState('')
   const [noShowSubmitting, setNoShowSubmitting] = useState(false)
 
@@ -66,8 +80,7 @@ export default function AppointmentManagementPage({ role }) {
 
     setCancellationSubmitting(true)
     setCancellationDialogError('')
-    setCancellationError('')
-    setCancellationSuccess('')
+    setNotice(null)
     try {
       const cancelledAppointment = await cancelAppointment(
         cancellationTarget.appointmentId,
@@ -75,14 +88,14 @@ export default function AppointmentManagementPage({ role }) {
         reason,
       )
       setCancellationTarget(null)
-      setCancellationSuccess('Appointment cancelled. Its time slot is available again.')
+      setNotice({ tone: 'success', message: 'Appointment cancelled. Its time slot is available again.' })
       refreshAppointmentsAndSlots()
       details.updateIfSelected(cancelledAppointment)
     } catch (error) {
       const message = requestErrorMessage(error)
       if (error.response?.status === 409) {
         setCancellationTarget(null)
-        setCancellationError(message)
+        setNotice({ tone: 'error', message })
         refreshAppointmentsAndSlots()
       } else {
         setCancellationDialogError(message)
@@ -97,8 +110,7 @@ export default function AppointmentManagementPage({ role }) {
 
     setRescheduleSubmitting(true)
     setRescheduleDialogError('')
-    setRescheduleError('')
-    setRescheduleSuccess('')
+    setNotice(null)
     try {
       const updatedAppointment = await rescheduleAppointment(
         rescheduleTarget.appointmentId,
@@ -106,14 +118,14 @@ export default function AppointmentManagementPage({ role }) {
         rescheduleTarget.version,
       )
       setRescheduleTarget(null)
-      setRescheduleSuccess('Appointment rescheduled successfully.')
+      setNotice({ tone: 'success', message: 'Appointment rescheduled successfully.' })
       refreshAppointmentsAndSlots()
       details.updateIfSelected(updatedAppointment)
     } catch (error) {
       const message = requestErrorMessage(error)
       if (error.response?.status === 409) {
         setRescheduleTarget(null)
-        setRescheduleError(message)
+        setNotice({ tone: 'error', message })
         refreshAppointmentsAndSlots()
       } else {
         setRescheduleDialogError(message)
@@ -128,26 +140,26 @@ export default function AppointmentManagementPage({ role }) {
 
     setCheckInSubmitting(true)
     setCheckInDialogError('')
-    setCheckInError('')
-    setCheckInSuccess('')
+    setNotice(null)
     try {
       const result = await checkInAppointment(
         checkInTarget.appointmentId,
         checkInTarget.version,
       )
       setCheckInTarget(null)
-      setCheckInSuccess(
-        result.replayed
+      setNotice({
+        tone: 'success',
+        message: result.replayed
           ? `Already checked in. Existing queue token: ${result.queue.tokenNumber}.`
           : `Checked in. Queue token: ${result.queue.tokenNumber}.`,
-      )
+      })
       refreshAppointmentsAndSlots()
       details.updateIfSelected(result.appointment)
     } catch (error) {
       const message = requestErrorMessage(error)
       if (error.response?.status === 409) {
         setCheckInTarget(null)
-        setCheckInError(message)
+        setNotice({ tone: 'error', message })
         refreshAppointmentsAndSlots()
       } else {
         setCheckInDialogError(message)
@@ -162,22 +174,21 @@ export default function AppointmentManagementPage({ role }) {
 
     setNoShowSubmitting(true)
     setNoShowDialogError('')
-    setNoShowError('')
-    setNoShowSuccess('')
+    setNotice(null)
     try {
       const updatedAppointment = await markAppointmentNoShow(
         noShowTarget.appointmentId,
         noShowTarget.version,
       )
       setNoShowTarget(null)
-      setNoShowSuccess('Appointment marked as no-show.')
+      setNotice({ tone: 'success', message: 'Appointment marked as no-show.' })
       refreshAppointmentsAndSlots()
       details.updateIfSelected(updatedAppointment)
     } catch (error) {
       const message = requestErrorMessage(error)
       if (error.response?.status === 409) {
         setNoShowTarget(null)
-        setNoShowError(message)
+        setNotice({ tone: 'error', message })
         refreshAppointmentsAndSlots()
       } else {
         setNoShowDialogError(message)
@@ -189,37 +200,36 @@ export default function AppointmentManagementPage({ role }) {
 
   function openCancellation(appointment) {
     setCancellationDialogError('')
-    setCancellationError('')
+    setNotice(null)
     setCancellationTarget(appointment)
   }
 
   function openReschedule(appointment) {
     setRescheduleDialogError('')
-    setRescheduleError('')
+    setNotice(null)
     setRescheduleTarget(appointment)
   }
 
   function openCheckIn(appointment) {
     setCheckInDialogError('')
-    setCheckInError('')
+    setNotice(null)
     setCheckInTarget(appointment)
   }
 
   function openNoShow(appointment) {
     setNoShowDialogError('')
-    setNoShowError('')
+    setNotice(null)
     setNoShowTarget(appointment)
   }
 
-  const heading = receptionist
-    ? 'Manage appointments'
-    : role === 'doctor'
-      ? 'My appointments'
-      : 'My appointments'
-
   return (
     <section className="appointments-page">
-      <h2>{heading}</h2>
+      <PageHeader
+        eyebrow={content.eyebrow}
+        title={content.title}
+        description={content.description}
+      />
+
       {canBook && (
         <AppointmentBookingForm
           receptionist={receptionist}
@@ -275,16 +285,27 @@ export default function AppointmentManagementPage({ role }) {
         />
       )}
 
-      <section className="appointment-list" aria-labelledby="appointments-heading">
-        <h3 id="appointments-heading">Appointments</h3>
-        {cancellationSuccess && <p className="form-success" role="status">{cancellationSuccess}</p>}
-        {cancellationError && <p className="form-error" role="alert">{cancellationError}</p>}
-        {rescheduleSuccess && <p className="form-success" role="status">{rescheduleSuccess}</p>}
-        {rescheduleError && <p className="form-error" role="alert">{rescheduleError}</p>}
-        {checkInSuccess && <p className="form-success" role="status">{checkInSuccess}</p>}
-        {checkInError && <p className="form-error" role="alert">{checkInError}</p>}
-        {noShowSuccess && <p className="form-success" role="status">{noShowSuccess}</p>}
-        {noShowError && <p className="form-error" role="alert">{noShowError}</p>}
+      <Card
+        className="appointment-list"
+        icon="appointments"
+        title="Appointments"
+        aria-label="Appointments"
+        action={
+          !appointmentsLoading && !appointmentsError ? (
+            <span className="ui-card-count">
+              {appointments.length} {appointments.length === 1 ? 'appointment' : 'appointments'}
+            </span>
+          ) : null
+        }
+      >
+        {notice && (
+          <p
+            className={notice.tone === 'error' ? 'form-error' : 'form-success'}
+            role={notice.tone === 'error' ? 'alert' : 'status'}
+          >
+            {notice.message}
+          </p>
+        )}
         <AppointmentTable
           appointments={appointments}
           loading={appointmentsLoading}
@@ -302,8 +323,9 @@ export default function AppointmentManagementPage({ role }) {
           selectedDetails={details.selectedDetails}
           error={details.error}
           timezone={timezone}
+          onClose={details.dismiss}
         />
-      </section>
+      </Card>
 
       {cancellationTarget && (
         <AppointmentCancellationDialog

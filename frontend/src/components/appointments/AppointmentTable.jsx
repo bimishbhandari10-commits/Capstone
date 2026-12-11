@@ -1,4 +1,17 @@
+import EmptyState from '../ui/EmptyState'
+import StatusBadge from '../ui/StatusBadge'
 import { formatClinicDateTime } from '../../services/scheduleApi'
+
+function initials(name) {
+  if (!name) return '–'
+  return name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join('')
+}
 
 export default function AppointmentTable({
   appointments,
@@ -14,38 +27,78 @@ export default function AppointmentTable({
   onNoShow,
 }) {
   const receptionist = role === 'receptionist'
+  const showPatient = role !== 'patient'
+  const showDoctor = role !== 'doctor'
+  const showActions = role === 'patient' || receptionist
 
   return (
     <>
-      {loading && <p role="status">Loading appointments...</p>}
+      {loading && <p className="dash-muted" role="status">Loading appointments…</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
       {!loading && !error && appointments.length === 0 && (
-        <p>No appointments found.</p>
+        <EmptyState
+          icon="appointments"
+          title="No appointments to show"
+          message={
+            role === 'patient'
+              ? 'Book a visit above and it will appear here.'
+              : 'Appointments booked against this schedule will appear here.'
+          }
+        />
       )}
       {!loading && !error && appointments.length > 0 && (
         <div className="table-wrap">
-          <table>
+          <table className="appointment-table">
             <thead>
               <tr>
-                <th>Appointment</th>
-                {role !== 'patient' && <th>Patient</th>}
-                {role !== 'doctor' && <th>Doctor</th>}
-                <th>Start</th>
-                <th>Status</th>
-                <th>Details</th>
-                {(role === 'patient' || receptionist) && <th>Actions</th>}
+                <th scope="col">Reference</th>
+                {showPatient && <th scope="col">Patient</th>}
+                {showDoctor && <th scope="col">Doctor</th>}
+                <th scope="col">Start</th>
+                <th scope="col">Status</th>
+                <th scope="col">Details</th>
+                {showActions && <th scope="col">Actions</th>}
               </tr>
             </thead>
             <tbody>
               {appointments.map((appointment) => (
                 <tr key={appointment.appointmentId}>
-                  <td>{appointment.appointmentId}</td>
-                  {role !== 'patient' && <td>{appointment.patient?.name || '-'}</td>}
-                  {role !== 'doctor' && (
-                    <td>{appointment.doctor.name} - {appointment.doctor.specialisation}</td>
+                  <td>
+                    <span className="appt-ref">#{appointment.appointmentId}</span>
+                  </td>
+                  {showPatient && (
+                    <td>
+                      <div className="appt-identity">
+                        <span className="appt-avatar" aria-hidden="true">
+                          {initials(appointment.patient?.name)}
+                        </span>
+                        <span className="appt-identity-name">
+                          {appointment.patient?.name || 'Unassigned'}
+                        </span>
+                      </div>
+                    </td>
                   )}
-                  <td>{timezone ? formatClinicDateTime(appointment.startAt, timezone) : appointment.startAt}</td>
-                  <td>{appointment.status.replaceAll('_', ' ')}</td>
+                  {showDoctor && (
+                    <td>
+                      <div className="appt-identity">
+                        <span className="appt-avatar" aria-hidden="true">
+                          {initials(appointment.doctor.name)}
+                        </span>
+                        <span className="appt-identity-copy">
+                          <strong>{appointment.doctor.name}</strong>
+                          <span>{appointment.doctor.specialisation}</span>
+                        </span>
+                      </div>
+                    </td>
+                  )}
+                  <td>
+                    <time className="appt-when" dateTime={appointment.startAt}>
+                      {timezone ? formatClinicDateTime(appointment.startAt, timezone) : appointment.startAt}
+                    </time>
+                  </td>
+                  <td>
+                    <StatusBadge status={appointment.status} />
+                  </td>
                   <td>
                     <button
                       type="button"
@@ -53,12 +106,12 @@ export default function AppointmentTable({
                       onClick={() => onSelect(appointment.appointmentId)}
                       disabled={loadingDetailsId === appointment.appointmentId}
                     >
-                      {loadingDetailsId === appointment.appointmentId ? 'Loading...' : 'View'}
+                      {loadingDetailsId === appointment.appointmentId ? 'Loading…' : 'View'}
                     </button>
                   </td>
-                  {(role === 'patient' || receptionist) && (
+                  {showActions && (
                     <td>
-                      {appointment.status === 'BOOKED' && (
+                      {appointment.status === 'BOOKED' ? (
                         <div className="appointment-row-actions">
                           {receptionist && (
                             <button
@@ -94,6 +147,8 @@ export default function AppointmentTable({
                             Cancel
                           </button>
                         </div>
+                      ) : (
+                        <span className="appt-muted" aria-hidden="true">—</span>
                       )}
                     </td>
                   )}

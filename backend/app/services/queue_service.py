@@ -59,6 +59,10 @@ _REASON_REQUIRED_STATES = frozenset({QueueState.SKIPPED, QueueState.CANCELLED})
 
 _ACTIVE_STATES = (QueueState.CALLED, QueueState.SERVING)
 
+# Roles permitted to read a single appointment's queue entry. Administrators are
+# excluded because the entry exposes identifiable patient data.
+_QUEUE_VIEW_ROLES = frozenset({'patient', 'receptionist', 'doctor'})
+
 
 def _utc_iso(value: datetime | None) -> str | None:
     return as_utc_naive(value).isoformat() + 'Z' if value is not None else None
@@ -163,6 +167,64 @@ def list_queue(
         statement.order_by(Queue.check_in_at.asc(), Queue.token_number.asc())
     ).unique().scalars().all()
     return list(entries), clinic_date
+
+
+def patient_queue_payload(queue_entry: Queue) -> dict:
+    """Minimal patient-facing queue view: own token and state only."""
+    return {
+        'appointmentId': queue_entry.appointment_id,
+        'tokenNumber': queue_entry.token_number,
+        'state': queue_entry.state.value,
+        'clinicDate': queue_entry.clinic_date.isoformat(),
+        'checkInAt': _utc_iso(queue_entry.check_in_at),
+    }
+
+
+def get_appointment_queue(appointment_id: int, actor: User) -> dict | None:
+    """Return the queue entry for one appointment, scoped to the actor's role.
+
+    Patients receive only their own token/state; the receptionist and the
+    assigned doctor receive the full staff view. A valid appointment without a
+    queue entry returns ``None`` (rendered as ``data: null``).
+    """
+    role_name = actor.role.role_name
+    if role_name not in _QUEUE_VIEW_ROLES:
+        raise QueueError('You may not view this queue entry.', 'FORBIDDEN', 403)
+    if not is_positive_int(appointment_id):
+        raise QueueError('appointment_id must be a positive integer.', 'VALIDATION_ERROR', 422)
+
+    appointment_scope = select(Appointment.appointment_id).where(
+        Appointment.appointment_id == appointment_id
+    )
+    if role_name == 'patient':
+        patient_id = db.session.scalar(
+            select(Patient.patient_id).where(Patient.user_id == actor.user_id)
+        )
+        if patient_id is None:
+            raise QueueError('Patient profile not found.', 'NOT_FOUND', 404)
+        appointment_scope = appointment_scope.where(Appointment.patient_id == patient_id)
+    elif role_name == 'doctor':
+        doctor_id = db.session.scalar(
+            select(Doctor.doctor_id).where(Doctor.user_id == actor.user_id)
+        )
+        if doctor_id is None:
+            raise QueueError('Doctor profile not found.', 'NOT_FOUND', 404)
+        appointment_scope = appointment_scope.join(
+            Slot, Slot.slot_id == Appointment.slot_id
+        ).where(Slot.doctor_id == doctor_id)
+
+    if db.session.scalar(appointment_scope) is None:
+        raise QueueError('Appointment not found.', 'NOT_FOUND', 404)
+
+    entry = db.session.execute(
+        select(Queue).where(Queue.appointment_id == appointment_id).options(*_entry_options())
+    ).scalar_one_or_none()
+    if entry is None:
+        return None
+
+    if role_name == 'patient':
+        return patient_queue_payload(entry)
+    return queue_entry_payload(entry)
 
 
 def call_next(actor: User, *, clinic_date: date | None = None, now: datetime | None = None) -> Queue:

@@ -1,8 +1,8 @@
 # Current state (feature implementation plan)
 
-- Current phase: F11 (IN_PROGRESS; DB/browser gate deferred)
+- Current phase: F12 (IN_PROGRESS; DB/browser gate deferred)
 - Last verified phase: F07
-- Next phase: F12
+- Next phase: F13
 - Prioritized follow-up: role-based dashboard UI refresh (DONE; feature phase remains F07; do not start F08)
 - Prioritized follow-up: core validation hardening (DONE; non-phase work; F08 remains pending)
 - Baseline: F01 Railway migration, 12 application tables and seed remain intact
@@ -70,6 +70,12 @@
   - `TRANSITION_RULES` and required/derived appointment-status maps express the PRD 6.5 state model as data; terminal states never reopen
   - Shared `queueApi`, `QueueEntryRow` and accessible `QueueReasonDialog`; doctor `DoctorQueue` (call/start/skip/requeue/complete) and receptionist `QueueManagementPage` (per-doctor monitor + cancel) with route, navigation and CSS wiring
   - Queue state tones added to `StatusBadge`
+- F12 changes (IN_PROGRESS; DB/browser gate deferred):
+  - Read-only `GET /appointments/{id}/queue` in `queue_service.get_appointment_queue` plus a thin route in the appointments controller; patients receive a minimal own-token payload (`patient_queue_payload`), receptionist and assigned doctor receive the staff view, and administrators are excluded (403) via `_QUEUE_VIEW_ROLES`
+  - Role-scoped appointment lookup means a valid-but-unauthorized appointment returns 404 and a valid appointment with no queue entry returns `data: null`; no public queue feed is exposed
+  - Reusable `useQueuePolling` hook (default 5s) with non-overlapping ticks, `AbortController` abort on unmount/input change, `lastUpdatedAt` freshness and `refresh()` after mutations; shared `QueueLiveStatus` renders live/stale state
+  - `queueApi` gained `signal` support and `getAppointmentQueue`; `getAppointments` gained optional `signal`
+  - Wired the doctor `DoctorQueue` and receptionist `QueueManagementPage` onto the polling hook, and added a patient `PatientQueueCard` to the patient dashboard for live own-token status; `.queue-live`/`.queue-live--stale` styles added
 - User-prioritized dashboard follow-up (DONE):
   - Shared metric, panel, appointment-preview and quick-action components for all four roles
   - Live appointment data for patients, receptionists and doctors; active-doctor and clinic-schedule data for administrators
@@ -174,7 +180,13 @@
   - `npm --prefix frontend run lint`: passed with no warnings
   - `npm --prefix frontend run build`: passed
   - Railway queue transaction/concurrency test and browser call/start/skip/requeue/cancel flows: DEFERRED per user direction
-- Resume action: when database verification resumes, run the guarded F08/F09/F10/F11 Railway checks, then complete receptionist browser smoke flows (including no-show grace-period denial and queue call/transition). Otherwise proceed to F12 only after explicit selection.
+- F12 evidence:
+  - `backend\venv\Scripts\python.exe -m pytest backend\tests\test_f12_queue_monitoring.py -q`: 7 passed
+  - `backend\venv\Scripts\python.exe -m pytest backend\tests -q`: 116 passed, 14 skipped
+  - `npm --prefix frontend run lint`: passed with no warnings
+  - `npm --prefix frontend run build`: passed
+  - Railway queue-monitoring read test and browser live-refresh/stale-recovery flows: DEFERRED per user direction
+- Resume action: when database verification resumes, run the guarded F08/F09/F10/F11/F12 Railway checks, then complete receptionist browser smoke flows (including no-show grace-period denial, queue call/transition and live-refresh/stale recovery). Otherwise proceed to F13 only after explicit selection.
 
 | Phase | Status | Evidence |
 | --- | --- | --- |
@@ -190,4 +202,5 @@
 | F09 | IN_PROGRESS | Walk-in route/service/UI implemented; focused/unit/build/lint passed; Railway/browser gate deferred |
 | F10 | IN_PROGRESS | No-show route/service/dialog implemented; focused/unit/build/lint passed; DB/browser gate deferred |
 | F11 | IN_PROGRESS | Queue route/service/views implemented; focused/unit/build/lint passed; DB/browser gate deferred |
-| F12-F18 | PENDING | Not started |
+| F12 | IN_PROGRESS | Queue-monitoring route/polling hook/views implemented; focused/unit/build/lint passed; DB/browser gate deferred |
+| F13-F18 | PENDING | Not started |

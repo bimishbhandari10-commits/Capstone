@@ -26,5 +26,10 @@ export function useAppointmentDetails() {
     ))
   }, [])
 
-  return { selectedDetails, error, loadingId, showDetails, updateIfSelected }
+  const dismiss = useCallback(() => {
+    setSelectedDetails(null)
+    setError('')
+  }, [])
+
+  return { selectedDetails, error, loadingId, showDetails, updateIfSelected, dismiss }
 }

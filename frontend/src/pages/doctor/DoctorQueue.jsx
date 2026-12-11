@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import QueueEntryRow from '../../components/queue/QueueEntryRow'
+import QueueLiveStatus from '../../components/queue/QueueLiveStatus'
 import QueueReasonDialog from '../../components/queue/QueueReasonDialog'
 import Card from '../../components/ui/Card'
 import EmptyState from '../../components/ui/EmptyState'
 import PageHeader from '../../components/ui/PageHeader'
 import StatCard from '../../components/ui/StatCard'
+import { useQueuePolling } from '../../hooks/useQueuePolling'
 import { callNext, getQueue, transitionQueueEntry } from '../../services/queueApi'
 import { clinicDateNow, getClinicScheduleConfig } from '../../services/scheduleApi'
 import { requestErrorMessage } from '../../utils/appointmentHelpers'
@@ -12,14 +14,11 @@ import { requestErrorMessage } from '../../utils/appointmentHelpers'
 export default function DoctorQueue() {
   const [timezone, setTimezone] = useState('')
   const [date, setDate] = useState('')
-  const [entries, setEntries] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [configError, setConfigError] = useState('')
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [skipTarget, setSkipTarget] = useState(null)
-  const [refreshKey, setRefreshKey] = useState(0)
 
   useEffect(() => {
     let active = true
@@ -30,31 +29,17 @@ export default function DoctorQueue() {
         setDate(clinicDateNow(config.timezone))
       })
       .catch((requestError) => {
-        if (!active) return
-        setError(requestErrorMessage(requestError))
-        setLoading(false)
+        if (active) setConfigError(requestErrorMessage(requestError))
       })
     return () => { active = false }
   }, [])
 
-  useEffect(() => {
-    if (!date) return undefined
-    let active = true
-    getQueue({ date })
-      .then((data) => {
-        if (!active) return
-        setEntries(data.items)
-        setError('')
-      })
-      .catch((requestError) => {
-        if (active) setError(requestErrorMessage(requestError))
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-    return () => { active = false }
-  }, [date, refreshKey])
+  const fetchQueue = useCallback(({ signal }) => getQueue({ date, signal }), [date])
+  const { data, error, loading, lastUpdatedAt, refresh } = useQueuePolling(fetchQueue, {
+    enabled: Boolean(date),
+  })
 
+  const entries = data?.items ?? []
   const activeEntry = entries.find(
     (entry) => entry.state === 'CALLED' || entry.state === 'SERVING',
   ) || null
@@ -68,7 +53,7 @@ export default function DoctorQueue() {
     setNotice('')
     try {
       await action()
-      setRefreshKey((current) => current + 1)
+      refresh()
     } catch (requestError) {
       setActionError(requestErrorMessage(requestError))
     } finally {
@@ -109,11 +94,7 @@ export default function DoctorQueue() {
                 id="doctor-queue-date"
                 type="date"
                 value={date}
-                onChange={(event) => {
-                  if (event.target.value === date) return
-                  setLoading(true)
-                  setDate(event.target.value)
-                }}
+                onChange={(event) => setDate(event.target.value)}
                 disabled={busy}
               />
             </label>
@@ -121,8 +102,8 @@ export default function DoctorQueue() {
               <button
                 type="button"
                 className="secondary-button"
-                onClick={() => { setLoading(true); setRefreshKey((current) => current + 1) }}
-                disabled={loading || busy || !date}
+                onClick={refresh}
+                disabled={busy || !date}
               >
                 Refresh
               </button>
@@ -131,12 +112,15 @@ export default function DoctorQueue() {
         }
       />
 
+      <QueueLiveStatus lastUpdatedAt={lastUpdatedAt} stale={Boolean(error)} />
       {actionError && !skipTarget && <p className="form-error" role="alert">{actionError}</p>}
       {notice && <p className="form-success" role="status">{notice}</p>}
-      {error && <p className="form-error" role="alert">{error}</p>}
-      {loading && <p className="dash-muted" role="status">Loading queue...</p>}
+      {(configError || error) && (
+        <p className="form-error" role="alert">{configError || error}</p>
+      )}
+      {loading && !data && <p className="dash-muted" role="status">Loading queue...</p>}
 
-      {!loading && !error && (
+      {data && (
         <>
           <div className="stat-grid">
             <StatCard label="Waiting" value={waiting.length} detail="Ready to be called" icon="clock" tone="info" />

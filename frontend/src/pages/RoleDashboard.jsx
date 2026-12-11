@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../hooks/useAuth'
 import { AppointmentList, ScheduleSummary } from '../components/dashboard/DashboardWidgets'
+import PatientQueueCard from '../components/queue/PatientQueueCard'
 import ActionTile from '../components/ui/ActionTile'
 import Card from '../components/ui/Card'
 import MiniBars from '../components/ui/MiniBars'
@@ -411,6 +412,8 @@ export default function RoleDashboard() {
                   />
                 </Card>
               )}
+
+              {role === 'patient' && <PatientQueueCard timezone={timezone} />}
             </div>
 
             <div className="dash-stack">
