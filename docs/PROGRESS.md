@@ -1,14 +1,14 @@
 # Current state (feature implementation plan)
 
-- Current phase: F09 (IN_PROGRESS)
+- Current phase: F10 (IN_PROGRESS; DB/browser gate deferred)
 - Last verified phase: F07
-- Next phase: F09
+- Next phase: F11
 - Prioritized follow-up: role-based dashboard UI refresh (DONE; feature phase remains F07; do not start F08)
 - Prioritized follow-up: core validation hardening (DONE; non-phase work; F08 remains pending)
 - Baseline: F01 Railway migration, 12 application tables and seed remain intact
 - Accepted demo decisions: Asia/Kathmandu timezone; Monday-Friday, 09:00-17:00; 30-minute slots; secure env password only; no demo password committed
 - Environment: `backend/.env` remains at its existing location; Railway MySQL only
-- Current blocker: Railway synthetic-write gates for F08/F09 and browser runtime verification are deferred per user direction. No local or alternate database is used. The existing localhost:5000 service remains untouched
+- Current blocker: Railway synthetic-write gates for F08/F09/F10 and browser runtime verification are deferred per user direction. No local or alternate database is used. The existing localhost:5000 service remains untouched
 - Validation follow-up changes:
   - Added shared numeric, strict ISO-date, bounded date-range and UTC-naive/future-time helpers in `backend/app/validation.py`
   - Reused the helpers across appointment and slot controllers/services, schedule policy, auth clock and notification scheduling; guarded non-object JSON in auth and assisted patient creation
@@ -60,6 +60,10 @@
   - Walk-in reuses booking and arrival internal transaction helpers, creates one appointment/reservation/queue/counter state in one commit
   - Same-clinic-day future-slot enforcement and operation-scoped booking idempotency fingerprint
   - Receptionist walk-in form uses patient search and same-day available-slot picker with receipt/no-capacity/conflict states
+- F10 changes (IN_PROGRESS; DB/browser gate deferred):
+  - Reception-only `POST /appointments/{id}/no-show` route (CSRF, expected_version) delegating to `mark_no_show` in `arrival_service`
+  - Server-authoritative policy: BOOKED-only, no existing queue entry, server time strictly after slot start + arrival grace (slot duration); NO_SHOW status, version increment, pending reminder suppression and `APPOINTMENT_NO_SHOW` audit in one commit; reservation and history retained
+  - Accessible `AppointmentNoShowDialog` plus a reception-only "No-show" row action reusing existing dialog classes; 409 conflicts refresh appointments and surface the server message
 - User-prioritized dashboard follow-up (DONE):
   - Shared metric, panel, appointment-preview and quick-action components for all four roles
   - Live appointment data for patients, receptionists and doctors; active-doctor and clinic-schedule data for administrators
@@ -150,7 +154,15 @@
   - `npm --prefix frontend run build`: passed
   - `git diff --check`: passed
   - Railway F09 synthetic-write/concurrency test and browser walk-in flow: DEFERRED per user direction
-- Resume action: when database verification resumes, run the guarded F08/F09 Railway checks, then complete receptionist browser smoke flows. Otherwise proceed to F10 only after explicit selection.
+- F10 evidence:
+  - `backend\venv\Scripts\python.exe -m pytest backend\tests\test_f10_no_show.py -q`: 4 passed
+  - `backend\venv\Scripts\python.exe -m pytest backend\tests -q`: 93 passed, 14 skipped
+  - `backend\venv\Scripts\python.exe -m compileall -q backend\app backend\tests`: passed
+  - `npm --prefix frontend run lint`: passed with no warnings
+  - `npm --prefix frontend run build`: passed
+  - `git diff --check`: passed
+  - Railway no-show deadline/concurrency test and browser no-show flow: DEFERRED per user direction
+- Resume action: when database verification resumes, run the guarded F08/F09/F10 Railway checks, then complete receptionist browser smoke flows (including no-show grace-period denial). Otherwise proceed to F11 only after explicit selection.
 
 | Phase | Status | Evidence |
 | --- | --- | --- |
@@ -164,4 +176,5 @@
 | F07 | DONE | Patient/reception rescheduling, Railway transaction/lock tests, mocked-API browser flows, regression suite and frontend lint/build passed |
 | F08 | DONE | Check-in route/service/UI implemented; Railway concurrency/browser gate deferred |
 | F09 | IN_PROGRESS | Walk-in route/service/UI implemented; focused/unit/build/lint passed; Railway/browser gate deferred |
-| F10-F18 | PENDING | Not started |
+| F10 | IN_PROGRESS | No-show route/service/dialog implemented; focused/unit/build/lint passed; DB/browser gate deferred |
+| F11-F18 | PENDING | Not started |

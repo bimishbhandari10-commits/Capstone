@@ -23,6 +23,7 @@ from app.services.appointment_service import (
 from app.services.arrival_service import (
     ArrivalError,
     check_in_appointment,
+    mark_no_show,
 )
 
 
@@ -291,4 +292,37 @@ def post_appointment_check_in(appointment_id: int):
             'queue': queue,
             'replayed': replayed,
         }
+    })
+
+
+@appointments_bp.route('/<int:appointment_id>/no-show', methods=['POST'])
+@require_roles('receptionist')
+@require_csrf
+def post_appointment_no_show(appointment_id: int):
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or set(body) != {'expected_version'}:
+        return jsonify({
+            'error': {
+                'code': 'VALIDATION_ERROR',
+                'message': 'A JSON object with expected_version is required.',
+            }
+        }), 422
+
+    expected_version = body.get('expected_version')
+    if not is_positive_int(expected_version, MAX_SIGNED_INT32):
+        return jsonify({
+            'error': {
+                'code': 'VALIDATION_ERROR',
+                'message': 'expected_version must be a positive integer.',
+            }
+        }), 422
+
+    actor = get_current_user()
+    try:
+        appointment = mark_no_show(appointment_id, expected_version, actor)
+    except ArrivalError as error:
+        return _arrival_error(error)
+
+    return jsonify({
+        'data': {'appointment': appointment_payload(appointment, actor)}
     })

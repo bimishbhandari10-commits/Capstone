@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import AppointmentCancellationDialog from '../../components/appointments/AppointmentCancellationDialog'
 import AppointmentCheckInDialog from '../../components/appointments/AppointmentCheckInDialog'
+import AppointmentNoShowDialog from '../../components/appointments/AppointmentNoShowDialog'
 import AppointmentRescheduleDialog from '../../components/appointments/AppointmentRescheduleDialog'
+import PasswordInput from '../../components/forms/PasswordInput'
 import AvailableSlotPicker from '../../components/schedules/AvailableSlotPicker'
-import { getPatients } from '../../services/directoryApi'
+import { createPatient, getPatients } from '../../services/directoryApi'
 import {
   cancelAppointment,
   checkInAppointment,
@@ -11,6 +13,7 @@ import {
   createWalkIn,
   getAppointment,
   getAppointments,
+  markAppointmentNoShow,
   rescheduleAppointment,
 } from '../../services/appointmentApi'
 import {
@@ -68,11 +71,26 @@ export default function AppointmentManagementPage({ role }) {
   const [checkInSuccess, setCheckInSuccess] = useState('')
   const [checkInDialogError, setCheckInDialogError] = useState('')
   const [checkInSubmitting, setCheckInSubmitting] = useState(false)
+  const [noShowTarget, setNoShowTarget] = useState(null)
+  const [noShowError, setNoShowError] = useState('')
+  const [noShowSuccess, setNoShowSuccess] = useState('')
+  const [noShowDialogError, setNoShowDialogError] = useState('')
+  const [noShowSubmitting, setNoShowSubmitting] = useState(false)
   const [walkInPatientId, setWalkInPatientId] = useState('')
   const [walkInSlotId, setWalkInSlotId] = useState('')
   const [walkInLoading, setWalkInLoading] = useState(false)
   const [walkInError, setWalkInError] = useState('')
   const [walkInSuccess, setWalkInSuccess] = useState('')
+  const [walkInRegistration, setWalkInRegistration] = useState({
+    name: '',
+    email: '',
+    password: '',
+    contactNumber: '',
+  })
+  const [walkInRegistrationError, setWalkInRegistrationError] = useState('')
+  const [walkInRegistrationDetails, setWalkInRegistrationDetails] = useState({})
+  const [walkInRegistrationSuccess, setWalkInRegistrationSuccess] = useState('')
+  const [walkInRegistrationLoading, setWalkInRegistrationLoading] = useState(false)
   const walkInRequestKey = useRef(null)
   const requestKey = useRef(null)
 
@@ -309,6 +327,74 @@ export default function AppointmentManagementPage({ role }) {
     }
   }
 
+  async function handleNoShow() {
+    if (!noShowTarget) return
+
+    setNoShowSubmitting(true)
+    setNoShowDialogError('')
+    setNoShowError('')
+    setNoShowSuccess('')
+    try {
+      const updatedAppointment = await markAppointmentNoShow(
+        noShowTarget.appointmentId,
+        noShowTarget.version,
+      )
+      setNoShowTarget(null)
+      setNoShowSuccess('Appointment marked as no-show.')
+      refreshAppointmentsAndSlots()
+      if (selectedDetails?.appointmentId === updatedAppointment.appointmentId) {
+        setSelectedDetails(updatedAppointment)
+      }
+    } catch (error) {
+      const message = requestErrorMessage(error)
+      if (error.response?.status === 409) {
+        setNoShowTarget(null)
+        setNoShowError(message)
+        refreshAppointmentsAndSlots()
+      } else {
+        setNoShowDialogError(message)
+      }
+    } finally {
+      setNoShowSubmitting(false)
+    }
+  }
+
+  function updateWalkInRegistration(event) {
+    setWalkInRegistration((current) => ({
+      ...current,
+      [event.target.name]: event.target.value,
+    }))
+  }
+
+  async function handleWalkInRegistration(event) {
+    event.preventDefault()
+    setWalkInRegistrationError('')
+    setWalkInRegistrationDetails({})
+    setWalkInRegistrationSuccess('')
+    setWalkInRegistrationLoading(true)
+    try {
+      const patient = await createPatient(walkInRegistration)
+      setWalkInRegistration({ name: '', email: '', password: '', contactNumber: '' })
+      setWalkInPatientId(String(patient.patientId))
+      setPatients((current) => (
+        current.some((item) => item.patientId === patient.patientId)
+          ? current
+          : [patient, ...current]
+      ))
+      setPatientSearch(patient.email)
+      setSubmittedPatientSearch(patient.email)
+      setPatientSearchRefreshKey((current) => current + 1)
+      setWalkInRegistrationSuccess(`${patient.name} is ready for walk-in check-in.`)
+      setWalkInError('')
+    } catch (error) {
+      const apiError = error.response?.data?.error
+      setWalkInRegistrationError(apiError?.message || 'Unable to create patient.')
+      setWalkInRegistrationDetails(apiError?.details || {})
+    } finally {
+      setWalkInRegistrationLoading(false)
+    }
+  }
+
   function chooseWalkInPatient(event) {
     walkInRequestKey.current = null
     setWalkInPatientId(event.target.value)
@@ -436,8 +522,32 @@ export default function AppointmentManagementPage({ role }) {
       )}
 
       {receptionist && (
-        <form className="appointment-walk-in" onSubmit={handleWalkIn}>
-          <h3>Register walk-in</h3>
+        <section className="appointment-walk-in" aria-labelledby="walk-in-heading">
+          <h3 id="walk-in-heading">Register walk-in</h3>
+          <p>Search an existing patient or register one, then assign a same-day future slot. The patient is checked in immediately.</p>
+          <form className="walk-in-registration" onSubmit={handleWalkInRegistration}>
+            <h4>New patient</h4>
+            {walkInRegistrationError && <p className="form-error" role="alert">{walkInRegistrationError}</p>}
+            {walkInRegistrationSuccess && <p className="form-success" role="status">{walkInRegistrationSuccess}</p>}
+            <label htmlFor="walk-in-patient-name">Full name</label>
+            <input id="walk-in-patient-name" name="name" value={walkInRegistration.name} onChange={updateWalkInRegistration} autoComplete="name" />
+            {walkInRegistrationDetails.name && <p className="field-error">{walkInRegistrationDetails.name}</p>}
+            <label htmlFor="walk-in-patient-email">Email</label>
+            <input id="walk-in-patient-email" name="email" type="email" value={walkInRegistration.email} onChange={updateWalkInRegistration} autoComplete="email" />
+            {walkInRegistrationDetails.email && <p className="field-error">{walkInRegistrationDetails.email}</p>}
+            <label htmlFor="walk-in-patient-password">Temporary password</label>
+            <PasswordInput id="walk-in-patient-password" name="password" value={walkInRegistration.password} onChange={updateWalkInRegistration} autoComplete="new-password" />
+            {walkInRegistrationDetails.password && <p className="field-error">{walkInRegistrationDetails.password}</p>}
+            <label htmlFor="walk-in-patient-contact">Contact number (optional)</label>
+            <input id="walk-in-patient-contact" name="contactNumber" value={walkInRegistration.contactNumber} onChange={updateWalkInRegistration} autoComplete="tel" />
+            {(walkInRegistrationDetails.contactNumber || walkInRegistrationDetails.contact_number) && (
+              <p className="field-error">{walkInRegistrationDetails.contactNumber || walkInRegistrationDetails.contact_number}</p>
+            )}
+            <button type="submit" className="secondary-button" disabled={walkInRegistrationLoading}>
+              {walkInRegistrationLoading ? 'Creating patient...' : 'Create patient'}
+            </button>
+          </form>
+          <form className="walk-in-check-in" onSubmit={handleWalkIn}>
           {walkInError && <p className="form-error" role="alert">{walkInError}</p>}
           {walkInSuccess && <p className="form-success" role="status">{walkInSuccess}</p>}
           <label htmlFor="walk-in-patient-search">Search patients</label>
@@ -490,7 +600,8 @@ export default function AppointmentManagementPage({ role }) {
           >
             {walkInLoading ? 'Creating walk-in...' : 'Confirm walk-in'}
           </button>
-        </form>
+          </form>
+        </section>
       )}
 
       <section className="appointment-list" aria-labelledby="appointments-heading">
@@ -501,6 +612,8 @@ export default function AppointmentManagementPage({ role }) {
         {rescheduleError && <p className="form-error" role="alert">{rescheduleError}</p>}
         {checkInSuccess && <p className="form-success" role="status">{checkInSuccess}</p>}
         {checkInError && <p className="form-error" role="alert">{checkInError}</p>}
+        {noShowSuccess && <p className="form-success" role="status">{noShowSuccess}</p>}
+        {noShowError && <p className="form-error" role="alert">{noShowError}</p>}
         {appointmentsLoading && <p role="status">Loading appointments...</p>}
         {appointmentsError && <p className="form-error" role="alert">{appointmentsError}</p>}
         {!appointmentsLoading && !appointmentsError && appointments.length === 0 && (
@@ -555,6 +668,20 @@ export default function AppointmentManagementPage({ role }) {
                                 }}
                               >
                                 Check in
+                              </button>
+                            )}
+                            {receptionist && (
+                              <button
+                                type="button"
+                                className="danger-button"
+                                onClick={() => {
+                                  setNoShowDialogError('')
+                                  setNoShowError('')
+                                  setNoShowTarget(appointment)
+                                }}
+                                title="Available once the arrival grace period has passed"
+                              >
+                                No-show
                               </button>
                             )}
                             <button
@@ -633,6 +760,16 @@ export default function AppointmentManagementPage({ role }) {
           submitting={checkInSubmitting}
           onClose={() => setCheckInTarget(null)}
           onConfirm={handleCheckIn}
+        />
+      )}
+      {noShowTarget && (
+        <AppointmentNoShowDialog
+          appointment={noShowTarget}
+          timezone={timezone}
+          error={noShowDialogError}
+          submitting={noShowSubmitting}
+          onClose={() => setNoShowTarget(null)}
+          onConfirm={handleNoShow}
         />
       )}
     </section>

@@ -1,3 +1,4 @@
+from datetime import date
 from types import SimpleNamespace
 
 from app.services.arrival_service import ArrivalError, create_walk_in
@@ -74,3 +75,20 @@ def test_walk_in_route_requires_authentication_for_invalid_date(client):
     )
 
     assert response.status_code == 401
+
+
+def test_walk_in_rejects_a_different_clinic_date(client):
+    with client.application.app_context():
+        try:
+            create_walk_in(
+                1,
+                1,
+                _actor(),
+                'walkin-date-key',
+                requested_date=date(1999, 1, 4),
+            )
+        except ArrivalError as error:
+            assert error.code == 'WALK_IN_DATE_CONFLICT'
+            assert error.status == 409
+        else:
+            raise AssertionError('A walk-in for another clinic date must be denied.')

@@ -1,5 +1,4 @@
-from datetime import timedelta, timezone
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from flask import current_app
 from sqlalchemy import select, update
@@ -74,6 +73,7 @@ def check_in_appointment_in_transaction(
     expected_version: int,
     actor: User,
     now=None,
+    enforce_arrival_window: bool = True,
 ) -> tuple[Appointment, dict, bool]:
     if actor.role.role_name != 'receptionist':
         raise ArrivalError('Receptionists may only perform check-in.', 'FORBIDDEN', 403)
@@ -158,13 +158,14 @@ def check_in_appointment_in_transaction(
                 409,
             )
 
-        grace_delta = timedelta(minutes=policy.slot_duration_minutes)
-        if now_utc < slot_start_utc - grace_delta or now_utc > slot_start_utc + grace_delta:
-            raise ArrivalError(
-                'Check-in is outside the allowed arrival time.',
-                'CHECK_IN_TIME_CONFLICT',
-                409,
-            )
+        if enforce_arrival_window:
+            grace_delta = timedelta(minutes=policy.slot_duration_minutes)
+            if now_utc < slot_start_utc - grace_delta or now_utc > slot_start_utc + grace_delta:
+                raise ArrivalError(
+                    'Check-in is outside the allowed arrival time.',
+                    'CHECK_IN_TIME_CONFLICT',
+                    409,
+                )
 
         counter = db.session.execute(
             select(DailyQueueCounter)
@@ -248,6 +249,7 @@ def create_walk_in(
     actor: User,
     idempotency_key: str,
     requested_date: date | None = None,
+    now: datetime | None = None,
 ) -> tuple[Appointment, dict, bool]:
     if actor.role.role_name != 'receptionist':
         raise ArrivalError('Receptionists may only register walk-in patients.', 'FORBIDDEN', 403)
@@ -257,7 +259,7 @@ def create_walk_in(
         raise ArrivalError('patient_id must be a positive integer.', 'VALIDATION_ERROR', 422)
 
     try:
-        now = utc_now_naive()
+        now = utc_now_naive(now)
         policy = load_schedule_policy(current_app.config)
         now_local = now.replace(tzinfo=timezone.utc).astimezone(policy.timezone)
         if requested_date is not None and requested_date != now_local.date():
@@ -291,6 +293,7 @@ def create_walk_in(
             appointment.version,
             actor,
             now=now,
+            enforce_arrival_window=False,
         )
         replayed = booking_replayed or check_in_replayed
         if not replayed:
@@ -314,3 +317,129 @@ def create_walk_in(
     except AppointmentError as error:
         db.session.rollback()
         raise ArrivalError(str(error), error.code, error.status) from None
+
+
+def mark_no_show(
+    appointment_id: int,
+    expected_version: int,
+    actor: User,
+    now: datetime | None = None,
+) -> Appointment:
+    if actor.role.role_name != 'receptionist':
+        raise ArrivalError('Receptionists may only record no-shows.', 'FORBIDDEN', 403)
+    if not is_positive_int(appointment_id):
+        raise ArrivalError('appointment_id must be a positive integer.', 'VALIDATION_ERROR', 422)
+    if not is_positive_int(expected_version, MAX_SIGNED_INT32):
+        raise ArrivalError('expected_version must be a positive integer.', 'VALIDATION_ERROR', 422)
+
+    policy = load_schedule_policy(current_app.config)
+    now_utc = utc_now_naive(now)
+
+    try:
+        schedule = db.session.execute(
+            select(Appointment.appointment_id, Slot.slot_id, Slot.start_at, Slot.doctor_id)
+            .join(Slot, Slot.slot_id == Appointment.slot_id)
+            .where(Appointment.appointment_id == appointment_id)
+        ).one_or_none()
+        if schedule is None:
+            raise ArrivalError('Appointment not found.', 'NOT_FOUND', 404)
+
+        _appointment_id, slot_id, slot_start, doctor_id = schedule
+
+        locked_doctor_id = db.session.execute(
+            select(Doctor.doctor_id)
+            .join(Doctor.user)
+            .where(Doctor.doctor_id == doctor_id, User.active.is_(True))
+            .with_for_update()
+        ).scalar_one_or_none()
+        if locked_doctor_id is None:
+            raise ArrivalError('Active doctor not found.', 'NOT_FOUND', 404)
+
+        slot = db.session.execute(
+            select(Slot)
+            .where(Slot.slot_id == slot_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        if slot is None:
+            raise ArrivalError('Schedule slot not found.', 'NOT_FOUND', 404)
+
+        appointment = db.session.execute(
+            select(Appointment)
+            .where(Appointment.appointment_id == appointment_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        if appointment is None:
+            raise ArrivalError('Appointment not found.', 'NOT_FOUND', 404)
+
+        if appointment.slot_id != slot_id:
+            raise ArrivalError(
+                'Appointment has changed. Refresh before trying again.',
+                'VERSION_CONFLICT',
+                409,
+            )
+        if appointment.version != expected_version:
+            raise ArrivalError(
+                'Appointment has changed. Refresh before trying again.',
+                'VERSION_CONFLICT',
+                409,
+            )
+        if appointment.status != AppointmentStatus.BOOKED:
+            raise ArrivalError(
+                'Only booked appointments can be marked as no-show.',
+                'APPOINTMENT_CONFLICT',
+                409,
+            )
+
+        existing_queue_id = db.session.execute(
+            select(Queue.queue_id).where(Queue.appointment_id == appointment_id)
+        ).scalar_one_or_none()
+        if existing_queue_id is not None:
+            raise ArrivalError(
+                'A checked-in appointment cannot be marked as no-show.',
+                'APPOINTMENT_CONFLICT',
+                409,
+            )
+
+        slot_start_utc = as_utc_naive(slot_start)
+        grace_delta = timedelta(minutes=policy.slot_duration_minutes)
+        if now_utc <= slot_start_utc + grace_delta:
+            raise ArrivalError(
+                'No-show can only be recorded after the arrival grace period.',
+                'NO_SHOW_TIME_CONFLICT',
+                409,
+            )
+
+        previous_version = appointment.version
+        appointment.status = AppointmentStatus.NO_SHOW
+        appointment.version += 1
+        db.session.execute(
+            update(Notification)
+            .where(
+                Notification.appointment_id == appointment.appointment_id,
+                Notification.type == NotificationType.REMINDER,
+                Notification.status == NotificationStatus.PENDING,
+            )
+            .values(status=NotificationStatus.SUPPRESSED)
+        )
+        db.session.add(AuditLog(
+            user_id=actor.user_id,
+            action='APPOINTMENT_NO_SHOW',
+            resource_type='appointment',
+            resource_id=appointment.appointment_id,
+            audit_metadata={
+                'slotId': slot_id,
+                'previousVersion': previous_version,
+            },
+        ))
+        db.session.commit()
+        return appointment
+    except ArrivalError:
+        db.session.rollback()
+        raise
+    except IntegrityError:
+        db.session.rollback()
+        raise ArrivalError(
+            'The appointment could not be marked as no-show because it changed concurrently.',
+            'APPOINTMENT_CONFLICT',
+            409,
+        ) from None

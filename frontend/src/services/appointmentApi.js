@@ -29,6 +29,13 @@ export async function checkInAppointment(appointmentId, expectedVersion) {
   return data.data
 }
 
+export async function markAppointmentNoShow(appointmentId, expectedVersion) {
+  const { data } = await api.post(`/appointments/${appointmentId}/no-show`, {
+    expected_version: expectedVersion,
+  })
+  return data.data.appointment
+}
+
 export async function createWalkIn(payload, idempotencyKey) {
   const { data } = await api.post('/walk-ins', payload, {
     headers: { 'Idempotency-Key': idempotencyKey },
