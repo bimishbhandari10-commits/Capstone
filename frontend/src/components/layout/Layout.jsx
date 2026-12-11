@@ -1,9 +1,6 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
-import InterfaceIcon from './InterfaceIcon'
 import StaffPortalLayout from './StaffPortalLayout'
-
-const staffRoles = new Set(['administrator', 'doctor', 'receptionist'])
 
 export default function Layout() {
   const { user, logout } = useAuth()
@@ -14,7 +11,7 @@ export default function Layout() {
     navigate('/login', { replace: true })
   }
 
-  if (user && staffRoles.has(user.role)) {
+  if (user) {
     return <StaffPortalLayout user={user} onLogout={handleLogout} />
   }
 
@@ -26,28 +23,9 @@ export default function Layout() {
           <p>Clinic Appointment System</p>
         </div>
         <nav aria-label="Primary navigation">
-          {!user ? (
-            <>
-              <NavLink to="/">Home</NavLink>
-              <NavLink to="/login">Login</NavLink>
-              <NavLink to="/register">Register</NavLink>
-            </>
-          ) : (
-            <>
-              <NavLink end to="/patient">
-                <InterfaceIcon className="interface-icon" name="dashboard" />
-                <span>Dashboard</span>
-              </NavLink>
-              <NavLink to="/patient/appointments">
-                <InterfaceIcon className="interface-icon" name="appointments" />
-                <span>Appointments</span>
-              </NavLink>
-              <button type="button" onClick={handleLogout}>
-                <InterfaceIcon className="interface-icon" name="logout" />
-                <span>Log out</span>
-              </button>
-            </>
-          )}
+          <NavLink to="/">Home</NavLink>
+          <NavLink to="/login">Login</NavLink>
+          <NavLink to="/register">Register</NavLink>
         </nav>
       </header>
       <main className="app-main">

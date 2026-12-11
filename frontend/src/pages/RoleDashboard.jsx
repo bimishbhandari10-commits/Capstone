@@ -1,26 +1,24 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
-import {
-  AppointmentList,
-  DashboardPanel,
-  DashboardStatCard,
-} from '../components/dashboard/DashboardWidgets'
-import InterfaceIcon from '../components/layout/InterfaceIcon'
+import { AppointmentList, ScheduleSummary } from '../components/dashboard/DashboardWidgets'
+import ActionTile from '../components/ui/ActionTile'
+import Card from '../components/ui/Card'
+import MiniBars from '../components/ui/MiniBars'
+import StatCard from '../components/ui/StatCard'
 import { getAppointments } from '../services/appointmentApi'
 import { getDoctors } from '../services/directoryApi'
 import {
   clinicDateNow,
+  clinicDateTimeParts,
   formatClinicDateTime,
   getClinicScheduleConfig,
 } from '../services/scheduleApi'
 
 const roleContent = {
   patient: {
-    title: 'Patient dashboard',
-    description: 'Review upcoming appointments or book a visit.',
+    description: 'Review your upcoming appointments or book a new visit.',
     appointmentTitle: 'Upcoming appointments',
-    emptyMessage: 'No upcoming appointments found in the next 30 days.',
+    emptyMessage: 'No upcoming appointments in the next 30 days.',
     actions: [
       {
         to: '/patient/appointments',
@@ -31,7 +29,6 @@ const roleContent = {
     ],
   },
   receptionist: {
-    title: 'Receptionist dashboard',
     description: "Review today's appointments and manage patient bookings.",
     appointmentTitle: "Today's appointments",
     emptyMessage: 'No appointments are scheduled for today.',
@@ -51,7 +48,6 @@ const roleContent = {
     ],
   },
   doctor: {
-    title: 'Doctor dashboard',
     description: "Review today's appointments and manage your schedule.",
     appointmentTitle: "Today's appointments",
     emptyMessage: 'No appointments are scheduled for today.',
@@ -71,8 +67,7 @@ const roleContent = {
     ],
   },
   administrator: {
-    title: 'Administrator dashboard',
-    description: 'Review clinic scheduling information and manage schedules.',
+    description: 'Review clinic scheduling information and manage doctor schedules.',
     actions: [
       {
         to: '/administrator/schedules',
@@ -91,14 +86,29 @@ function addClinicDays(clinicDate, days) {
   return result.toISOString().slice(0, 10)
 }
 
+function clinicTodayLabel(timezone) {
+  return new Intl.DateTimeFormat(undefined, {
+    timeZone: timezone,
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).format(new Date())
+}
+
 async function loadDashboardData(role) {
-  const config = await getClinicScheduleConfig()
-  if (role === 'administrator') {
-    const doctors = await getDoctors()
-    return { timezone: config.timezone, schedule: config, activeDoctorCount: doctors.length }
+  const schedule = await getClinicScheduleConfig()
+  const base = {
+    timezone: schedule.timezone,
+    schedule,
+    todayLabel: clinicTodayLabel(schedule.timezone),
   }
 
-  const today = clinicDateNow(config.timezone)
+  if (role === 'administrator') {
+    const doctors = await getDoctors()
+    return { ...base, doctors }
+  }
+
+  const today = clinicDateNow(schedule.timezone)
   const isPatient = role === 'patient'
   const result = await getAppointments(isPatient
     ? {
@@ -112,25 +122,198 @@ async function loadDashboardData(role) {
         startDate: today,
         endDate: today,
         page: 1,
-        limit: 5,
+        limit: 100,
       })
 
-  const appointments = isPatient
-    ? result.items
+  if (isPatient) {
+    const upcoming = result.items
       .filter((appointment) => Date.parse(appointment.startAt) > Date.now())
       .sort((left, right) => Date.parse(left.startAt) - Date.parse(right.startAt))
-      .slice(0, 3)
-    : result.items.slice(0, 3)
+    return {
+      ...base,
+      appointments: upcoming.slice(0, 5),
+      upcomingCount: upcoming.length,
+    }
+  }
 
   return {
-    timezone: config.timezone,
-    appointments,
-    appointmentCount: isPatient ? null : result.pagination.total,
+    ...base,
+    todayAppointments: result.items,
+    appointments: result.items.slice(0, 5),
   }
+}
+
+function countByStatus(appointments) {
+  return appointments.reduce((counts, appointment) => {
+    counts[appointment.status] = (counts[appointment.status] || 0) + 1
+    return counts
+  }, {})
+}
+
+function hourlyBuckets(appointments, schedule, timezone) {
+  const startHour = Number(schedule.openTime.split(':')[0])
+  const endHour = Number(schedule.closeTime.split(':')[0])
+  const buckets = []
+  for (let hour = startHour; hour < endHour; hour += 1) {
+    buckets.push({ label: String(hour).padStart(2, '0'), value: 0 })
+  }
+  for (const appointment of appointments) {
+    const { time } = clinicDateTimeParts(appointment.startAt, timezone)
+    const index = Number(time.split(':')[0]) - startHour
+    if (index >= 0 && index < buckets.length) buckets[index].value += 1
+  }
+  return buckets
+}
+
+function buildStats(role, data, timezone) {
+  if (role === 'administrator') {
+    const { schedule, doctors } = data
+    return [
+      {
+        label: 'Active doctors',
+        value: doctors.length,
+        detail: 'In the current directory',
+        icon: 'patients',
+        tone: 'brand',
+      },
+      {
+        label: 'Open hours',
+        value: `${schedule.openTime}–${schedule.closeTime}`,
+        detail: schedule.timezone,
+        icon: 'clock',
+        tone: 'info',
+      },
+      {
+        label: 'Operating days',
+        value: `${schedule.operatingDayNames.length} days`,
+        detail: schedule.operatingDayNames.map((day) => day.slice(0, 3)).join(', '),
+        icon: 'calendar',
+        tone: 'success',
+      },
+      {
+        label: 'Slot length',
+        value: `${schedule.slotDurationMinutes} min`,
+        detail: 'Per appointment',
+        icon: 'schedule',
+        tone: 'info',
+      },
+    ]
+  }
+
+  if (role === 'patient') {
+    const next = data.appointments[0]
+    return [
+      {
+        label: 'Next appointment',
+        value: next ? formatClinicDateTime(next.startAt, timezone) : 'None scheduled',
+        detail: next
+          ? `${next.doctor.name} · ${next.doctor.specialisation}`
+          : 'Nothing in the next 30 days',
+        icon: 'appointments',
+        tone: 'brand',
+      },
+      {
+        label: 'Upcoming visits',
+        value: data.upcomingCount,
+        detail: 'Booked in the next 30 days',
+        icon: 'calendar',
+        tone: 'info',
+      },
+    ]
+  }
+
+  const appointments = data.todayAppointments
+  const counts = countByStatus(appointments)
+  const booked = counts.BOOKED || 0
+  const next = appointments
+    .filter((appointment) => appointment.status === 'BOOKED')
+    .sort((left, right) => Date.parse(left.startAt) - Date.parse(right.startAt))[0]
+
+  if (role === 'doctor') {
+    return [
+      {
+        label: "Today's appointments",
+        value: appointments.length,
+        detail: 'Assigned to you',
+        icon: 'appointments',
+        tone: 'brand',
+      },
+      {
+        label: 'Completed',
+        value: counts.COMPLETED || 0,
+        detail: 'Visits finished today',
+        icon: 'check-circle',
+        tone: 'success',
+      },
+      {
+        label: 'Upcoming',
+        value: booked,
+        detail: 'Still to be seen',
+        icon: 'clock',
+        tone: 'info',
+      },
+      {
+        label: 'Next appointment',
+        value: next ? clinicDateTimeParts(next.startAt, timezone).time : '—',
+        detail: next ? next.patient?.name || 'Patient details unavailable' : 'No upcoming visit',
+        icon: 'bell',
+        tone: 'warning',
+      },
+    ]
+  }
+
+  return [
+    {
+      label: 'Appointments today',
+      value: appointments.length,
+      detail: 'All clinic bookings',
+      icon: 'appointments',
+      tone: 'brand',
+    },
+    {
+      label: 'Checked in',
+      value: counts.CHECKED_IN || 0,
+      detail: 'Patients on site',
+      icon: 'user-check',
+      tone: 'success',
+    },
+    {
+      label: 'Awaiting',
+      value: booked,
+      detail: 'Not checked in yet',
+      icon: 'clock',
+      tone: 'info',
+    },
+    {
+      label: 'No-shows',
+      value: counts.NO_SHOW || 0,
+      detail: 'Missed today',
+      icon: 'warning',
+      tone: 'danger',
+    },
+  ]
 }
 
 function dashboardErrorMessage(error) {
   return error.response?.data?.error?.message || error.message || 'Unable to load dashboard data.'
+}
+
+function QuickActions({ actions }) {
+  return (
+    <Card icon="dashboard" title="Quick actions">
+      <div className="dash-stack">
+        {actions.map((action) => (
+          <ActionTile
+            description={action.description}
+            icon={action.icon}
+            key={action.to}
+            title={action.title}
+            to={action.to}
+          />
+        ))}
+      </div>
+    </Card>
+  )
 }
 
 export default function RoleDashboard() {
@@ -161,97 +344,78 @@ export default function RoleDashboard() {
 
   if (!user || !content) return null
 
-  const patientNextAppointment = role === 'patient' ? data?.appointments[0] : null
-  const statValue = role === 'patient'
-    ? patientNextAppointment
-      ? formatClinicDateTime(patientNextAppointment.startAt, data.timezone)
-      : 'None scheduled'
-    : role === 'administrator'
-      ? data?.activeDoctorCount ?? '-'
-      : data?.appointmentCount ?? '-'
-  const statLabel = role === 'patient'
-    ? 'Next appointment'
-    : role === 'administrator'
-      ? 'Active doctors'
-      : 'Appointments today'
-  const statDetail = role === 'patient'
-    ? patientNextAppointment
-      ? `${patientNextAppointment.doctor.name} - ${patientNextAppointment.doctor.specialisation}`
-      : 'Your next 30 days'
-    : role === 'administrator'
-      ? 'From the current active doctor directory'
-      : 'All appointments in the clinic timezone'
+  const timezone = data?.timezone
+  const todayLabel = data?.todayLabel
+  const isStaff = role === 'receptionist' || role === 'doctor'
 
   return (
-    <section className="dashboard-page">
-      <header className="dashboard-heading">
-        <p className="dashboard-eyebrow">SmartCare</p>
-        <h2>{content.title}</h2>
-        <p>Welcome, {user.name}. {content.description}</p>
-      </header>
+    <section className="dash-page">
+      <div className="dash-hero">
+        <div className="dash-hero-copy">
+          <p className="dash-hero-eyebrow">SmartCare · {user.role}</p>
+          <h2>Welcome back, {user.name}</h2>
+          <p>{content.description}</p>
+        </div>
+        {todayLabel && (
+          <div className="dash-hero-date">
+            <span>Today</span>
+            <strong>{todayLabel}</strong>
+          </div>
+        )}
+      </div>
 
-      {loading && <p role="status">Loading dashboard...</p>}
+      {loading && (
+        <>
+          <p className="dash-muted" role="status">Loading dashboard...</p>
+          <div className="stat-grid" aria-hidden="true">
+            <div className="skeleton skeleton-stat" />
+            <div className="skeleton skeleton-stat" />
+            <div className="skeleton skeleton-stat" />
+            <div className="skeleton skeleton-stat" />
+          </div>
+        </>
+      )}
+
       {error && <p className="form-error" role="alert">{error}</p>}
 
       {!loading && !error && data && (
         <>
-          <div className="dashboard-overview-grid">
-            <DashboardStatCard
-              icon={role === 'administrator' ? 'patients' : 'appointments'}
-              label={statLabel}
-              value={statValue}
-              detail={statDetail}
-            />
-            {role === 'administrator' && (
-              <DashboardStatCard
-                icon="schedule"
-                label="Appointment schedule"
-                value={`${data.schedule.openTime}-${data.schedule.closeTime}`}
-                detail={`${data.schedule.operatingDayNames.join(', ')} | ${data.schedule.slotDurationMinutes}-minute slots | ${data.schedule.timezone}`}
-              />
-            )}
+          <div className="stat-grid">
+            {buildStats(role, data, timezone).map((stat) => (
+              <StatCard key={stat.label} {...stat} />
+            ))}
           </div>
 
-          <div className="dashboard-content-grid">
-            {role === 'administrator' ? (
-              <DashboardPanel icon="schedule" title="Clinic schedule">
-                <p>
-                  Appointments run {data.schedule.openTime} to {data.schedule.closeTime}
-                  {' '}on {data.schedule.operatingDayNames.join(', ')}.
-                </p>
-                <p>
-                  Each appointment slot is {data.schedule.slotDurationMinutes} minutes.
-                  {' '}Clinic timezone: {data.schedule.timezone}.
-                </p>
-              </DashboardPanel>
-            ) : (
-              <DashboardPanel icon="appointments" title={content.appointmentTitle}>
-                <AppointmentList
-                  appointments={data.appointments}
-                  emptyMessage={content.emptyMessage}
-                  role={role}
-                  timezone={data.timezone}
-                />
-              </DashboardPanel>
-            )}
+          <div className="dash-grid">
+            <div className="dash-stack">
+              {role === 'administrator' ? (
+                <Card icon="schedule" title="Clinic schedule">
+                  <ScheduleSummary schedule={data.schedule} />
+                </Card>
+              ) : (
+                <Card icon="appointments" title={content.appointmentTitle}>
+                  <AppointmentList
+                    appointments={data.appointments}
+                    emptyMessage={content.emptyMessage}
+                    role={role}
+                    timezone={timezone}
+                  />
+                </Card>
+              )}
 
-            <DashboardPanel icon="dashboard" title="Quick actions">
-              <div className="dashboard-action-list">
-                {content.actions.map((action) => (
-                  <Link
-                    className="dashboard-action-card"
-                    key={action.to}
-                    to={action.to}
-                  >
-                    <span className="dashboard-action-heading">
-                      <InterfaceIcon className="interface-icon" name={action.icon} />
-                      <span>{action.title}</span>
-                    </span>
-                    <span>{action.description}</span>
-                  </Link>
-                ))}
-              </div>
-            </DashboardPanel>
+              {isStaff && (
+                <Card icon="chart" title="Appointments by hour">
+                  <MiniBars
+                    data={hourlyBuckets(data.todayAppointments, data.schedule, timezone)}
+                    label="Appointments distributed across today's clinic hours"
+                  />
+                </Card>
+              )}
+            </div>
+
+            <div className="dash-stack">
+              <QuickActions actions={content.actions} />
+            </div>
           </div>
         </>
       )}

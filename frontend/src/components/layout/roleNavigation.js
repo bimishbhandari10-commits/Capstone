@@ -1,4 +1,8 @@
 const navigationByRole = {
+  patient: [
+    { to: '/patient', label: 'Dashboard', icon: 'dashboard', end: true },
+    { to: '/patient/appointments', label: 'Appointments', icon: 'appointments' },
+  ],
   receptionist: [
     { to: '/receptionist', label: 'Dashboard', icon: 'dashboard', end: true },
     { to: '/receptionist/appointments', label: 'Appointments', icon: 'appointments' },
