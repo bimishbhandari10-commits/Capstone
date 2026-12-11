@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react'
 import { getDoctors } from '../../services/directoryApi'
 
-export default function DoctorDirectory({ value, onChange, label = 'Doctor' }) {
+export default function DoctorDirectory({
+  value,
+  onChange,
+  label = 'Doctor',
+  id = 'doctor-directory',
+}) {
   const [doctors, setDoctors] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -27,11 +32,11 @@ export default function DoctorDirectory({ value, onChange, label = 'Doctor' }) {
 
   return (
     <div className="directory-select">
-      <label htmlFor="doctor-directory">{label}</label>
+      <label htmlFor={id}>{label}</label>
       {loading && <p role="status">Loading doctors...</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
       <select
-        id="doctor-directory"
+        id={id}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         disabled={loading}

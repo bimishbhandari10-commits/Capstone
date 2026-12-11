@@ -7,7 +7,14 @@ import {
   getSlots,
 } from '../../services/scheduleApi'
 
-export default function AvailableSlotPicker({ value, onChange, disabled = false, refreshKey = 0 }) {
+export default function AvailableSlotPicker({
+  value,
+  onChange,
+  onSlotSelect,
+  disabled = false,
+  refreshKey = 0,
+  idPrefix = 'available-slot-picker',
+}) {
   const [config, setConfig] = useState(null)
   const [configError, setConfigError] = useState('')
   const [doctorId, setDoctorId] = useState('')
@@ -62,19 +69,30 @@ export default function AvailableSlotPicker({ value, onChange, disabled = false,
   function changeDoctor(nextDoctorId) {
     setDoctorId(nextDoctorId)
     onChange('')
+    onSlotSelect?.(null)
+  }
+
+  function changeDate(nextDate) {
+    setDate(nextDate)
+    onChange('')
+    onSlotSelect?.(null)
   }
 
   return (
     <fieldset className="available-slot-picker" disabled={disabled}>
       <legend>Choose an appointment slot</legend>
       {configError && <p className="form-error" role="alert">{configError}</p>}
-      <DoctorDirectory value={doctorId} onChange={changeDoctor} />
-      <label htmlFor="available-slot-date">Appointment date</label>
+      <DoctorDirectory
+        id={`${idPrefix}-doctor`}
+        value={doctorId}
+        onChange={changeDoctor}
+      />
+      <label htmlFor={`${idPrefix}-date`}>Appointment date</label>
       <input
-        id="available-slot-date"
+        id={`${idPrefix}-date`}
         type="date"
         value={date}
-        onChange={(event) => { setDate(event.target.value); onChange('') }}
+        onChange={(event) => changeDate(event.target.value)}
       />
       {loading && <p role="status">Loading available slots...</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
@@ -85,10 +103,13 @@ export default function AvailableSlotPicker({ value, onChange, disabled = false,
             <label key={slot.slotId}>
               <input
                 type="radio"
-                name="available-slot"
+                name={`${idPrefix}-slot`}
                 value={slot.slotId}
                 checked={String(value) === String(slot.slotId)}
-                onChange={() => onChange(slot.slotId)}
+                onChange={() => {
+                  onChange(slot.slotId)
+                  onSlotSelect?.(slot)
+                }}
               />
               {formatClinicDateTime(slot.startAt, config.timezone)}
             </label>

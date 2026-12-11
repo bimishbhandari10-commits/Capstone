@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import AppointmentCancellationDialog from '../../components/appointments/AppointmentCancellationDialog'
+import AppointmentRescheduleDialog from '../../components/appointments/AppointmentRescheduleDialog'
 import AvailableSlotPicker from '../../components/schedules/AvailableSlotPicker'
 import { getPatients } from '../../services/directoryApi'
 import {
@@ -7,6 +8,7 @@ import {
   createAppointment,
   getAppointment,
   getAppointments,
+  rescheduleAppointment,
 } from '../../services/appointmentApi'
 import {
   formatClinicDateTime,
@@ -53,6 +55,11 @@ export default function AppointmentManagementPage({ role }) {
   const [cancellationSuccess, setCancellationSuccess] = useState('')
   const [cancellationDialogError, setCancellationDialogError] = useState('')
   const [cancellationSubmitting, setCancellationSubmitting] = useState(false)
+  const [rescheduleTarget, setRescheduleTarget] = useState(null)
+  const [rescheduleError, setRescheduleError] = useState('')
+  const [rescheduleSuccess, setRescheduleSuccess] = useState('')
+  const [rescheduleDialogError, setRescheduleDialogError] = useState('')
+  const [rescheduleSubmitting, setRescheduleSubmitting] = useState(false)
   const requestKey = useRef(null)
 
   useEffect(() => {
@@ -178,6 +185,14 @@ export default function AppointmentManagementPage({ role }) {
     }
   }
 
+  function refreshAppointmentsAndSlots() {
+    setAppointmentsLoading(true)
+    setAppointmentsError('')
+    setAppointmentsRefreshKey((current) => current + 1)
+    setSlotRefreshKey((current) => current + 1)
+    setSelectedSlotId('')
+  }
+
   async function handleCancellation(reason) {
     if (!cancellationTarget) return
 
@@ -193,10 +208,7 @@ export default function AppointmentManagementPage({ role }) {
       )
       setCancellationTarget(null)
       setCancellationSuccess('Appointment cancelled. Its time slot is available again.')
-      setAppointmentsLoading(true)
-      setAppointmentsError('')
-      setAppointmentsRefreshKey((current) => current + 1)
-      setSlotRefreshKey((current) => current + 1)
+      refreshAppointmentsAndSlots()
       if (selectedDetails?.appointmentId === cancelledAppointment.appointmentId) {
         setSelectedDetails(cancelledAppointment)
       }
@@ -205,15 +217,45 @@ export default function AppointmentManagementPage({ role }) {
       if (error.response?.status === 409) {
         setCancellationTarget(null)
         setCancellationError(message)
-        setAppointmentsLoading(true)
-        setAppointmentsError('')
-        setAppointmentsRefreshKey((current) => current + 1)
-        setSlotRefreshKey((current) => current + 1)
+        refreshAppointmentsAndSlots()
       } else {
         setCancellationDialogError(message)
       }
     } finally {
       setCancellationSubmitting(false)
+    }
+  }
+
+  async function handleReschedule(newSlotId) {
+    if (!rescheduleTarget) return
+
+    setRescheduleSubmitting(true)
+    setRescheduleDialogError('')
+    setRescheduleError('')
+    setRescheduleSuccess('')
+    try {
+      const updatedAppointment = await rescheduleAppointment(
+        rescheduleTarget.appointmentId,
+        newSlotId,
+        rescheduleTarget.version,
+      )
+      setRescheduleTarget(null)
+      setRescheduleSuccess('Appointment rescheduled successfully.')
+      refreshAppointmentsAndSlots()
+      if (selectedDetails?.appointmentId === updatedAppointment.appointmentId) {
+        setSelectedDetails(updatedAppointment)
+      }
+    } catch (error) {
+      const message = requestErrorMessage(error)
+      if (error.response?.status === 409) {
+        setRescheduleTarget(null)
+        setRescheduleError(message)
+        refreshAppointmentsAndSlots()
+      } else {
+        setRescheduleDialogError(message)
+      }
+    } finally {
+      setRescheduleSubmitting(false)
     }
   }
 
@@ -281,6 +323,7 @@ export default function AppointmentManagementPage({ role }) {
             onChange={chooseSlot}
             disabled={submitting}
             refreshKey={slotRefreshKey}
+            idPrefix="booking-slot"
           />
           <button type="submit" disabled={submitting || !selectedSlotId || (receptionist && !selectedPatientId)}>
             {submitting ? 'Booking...' : 'Confirm booking'}
@@ -292,6 +335,8 @@ export default function AppointmentManagementPage({ role }) {
         <h3 id="appointments-heading">Appointments</h3>
         {cancellationSuccess && <p className="form-success" role="status">{cancellationSuccess}</p>}
         {cancellationError && <p className="form-error" role="alert">{cancellationError}</p>}
+        {rescheduleSuccess && <p className="form-success" role="status">{rescheduleSuccess}</p>}
+        {rescheduleError && <p className="form-error" role="alert">{rescheduleError}</p>}
         {appointmentsLoading && <p role="status">Loading appointments...</p>}
         {appointmentsError && <p className="form-error" role="alert">{appointmentsError}</p>}
         {!appointmentsLoading && !appointmentsError && appointments.length === 0 && (
@@ -334,17 +379,30 @@ export default function AppointmentManagementPage({ role }) {
                     {(role === 'patient' || receptionist) && (
                       <td>
                         {appointment.status === 'BOOKED' && (
-                          <button
-                            type="button"
-                            className="danger-button"
-                            onClick={() => {
-                              setCancellationDialogError('')
-                              setCancellationError('')
-                              setCancellationTarget(appointment)
-                            }}
-                          >
-                            Cancel
-                          </button>
+                          <div className="appointment-row-actions">
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              onClick={() => {
+                                setRescheduleDialogError('')
+                                setRescheduleError('')
+                                setRescheduleTarget(appointment)
+                              }}
+                            >
+                              Reschedule
+                            </button>
+                            <button
+                              type="button"
+                              className="danger-button"
+                              onClick={() => {
+                                setCancellationDialogError('')
+                                setCancellationError('')
+                                setCancellationTarget(appointment)
+                              }}
+                            >
+                              Cancel
+                            </button>
+                          </div>
                         )}
                       </td>
                     )}
@@ -377,6 +435,17 @@ export default function AppointmentManagementPage({ role }) {
           submitting={cancellationSubmitting}
           onClose={() => setCancellationTarget(null)}
           onConfirm={handleCancellation}
+        />
+      )}
+      {rescheduleTarget && (
+        <AppointmentRescheduleDialog
+          appointment={rescheduleTarget}
+          timezone={timezone}
+          error={rescheduleDialogError}
+          submitting={rescheduleSubmitting}
+          refreshKey={slotRefreshKey}
+          onClose={() => setRescheduleTarget(null)}
+          onConfirm={handleReschedule}
         />
       )}
     </section>

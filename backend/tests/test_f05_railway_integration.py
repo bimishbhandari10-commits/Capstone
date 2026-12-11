@@ -31,6 +31,7 @@ from app.services.appointment_service import (
     cancel_appointment,
     get_appointment,
     list_appointments,
+    reschedule_appointment,
 )
 from app.services.schedule_service import ScheduleError, create_slot, delete_slot
 from config import Config
@@ -140,6 +141,7 @@ def railway_booking_context():
             'app': app,
             'doctor_id': doctor_id,
             'doctor_user_id': doctor_user_id,
+            'doctors': [(item.doctor_id, item.user_id) for item in doctors],
             'patients': [(item[0], item[1]) for item in patients],
             'receptionist_user_id': receptionist_user_id,
             'windows': windows,
@@ -163,7 +165,11 @@ def _cleanup_booking_rows(context, slot_ids):
                 ),
                 select(AuditLog).where(
                     AuditLog.resource_type == 'appointment',
-                    AuditLog.action.in_(['APPOINTMENT_BOOKED', 'APPOINTMENT_CANCELLED']),
+                    AuditLog.action.in_([
+                        'APPOINTMENT_BOOKED',
+                        'APPOINTMENT_CANCELLED',
+                        'APPOINTMENT_RESCHEDULED',
+                    ]),
                     AuditLog.resource_id.in_(appointment_ids),
                 ),
             )
@@ -177,9 +183,10 @@ def _cleanup_booking_rows(context, slot_ids):
                 db.session.delete(appointment)
             db.session.commit()
 
-        doctor_actor = db.session.get(User, context['doctor_user_id'])
         for slot_id in slot_ids:
-            if db.session.get(Slot, slot_id) is not None:
+            slot = db.session.get(Slot, slot_id)
+            if slot is not None:
+                doctor_actor = slot.doctor.user
                 delete_slot(slot_id, doctor_actor)
 
 
@@ -190,6 +197,30 @@ def _create_test_slots(context, window_indexes):
         for index in window_indexes:
             start_at, end_at = context['windows'][index]
             slot_ids.append(create_slot(None, start_at, end_at, doctor_actor).slot_id)
+    return slot_ids
+
+
+def _create_cross_doctor_slots(context):
+    doctors = context['doctors'][:2]
+    if len(doctors) < 2:
+        return None
+
+    slot_ids = []
+    with context['app'].app_context():
+        policy = load_schedule_policy(context['app'].config)
+        doctor_windows = {
+            doctor_id: _find_future_windows(doctor_id, policy)
+            for doctor_id, _ in doctors
+        }
+        if any(len(windows) < 2 for windows in doctor_windows.values()):
+            db.session.rollback()
+            return None
+
+        for doctor_id, user_id in doctors:
+            doctor_actor = db.session.get(User, user_id)
+            for start_at, end_at in doctor_windows[doctor_id][:2]:
+                slot = create_slot(None, start_at, end_at, doctor_actor)
+                slot_ids.append(slot.slot_id)
     return slot_ids
 
 
@@ -449,6 +480,237 @@ def test_railway_cancellation_rejects_past_and_checked_in_appointments(railway_b
                     patient_actor,
                 )
             assert checked_in_error.value.code == 'APPOINTMENT_CONFLICT'
+    finally:
+        _cleanup_booking_rows(context, slot_ids)
+
+
+def test_railway_reschedule_replaces_reservation_and_notifications(railway_booking_context):
+    context = railway_booking_context
+    app = context['app']
+    patient_user_id = context['patients'][0][1]
+    other_patient_user_id = context['patients'][1][1]
+    slot_ids = _create_test_slots(context, [0, 1, 2])
+
+    try:
+        with app.app_context():
+            patient_actor = db.session.get(User, patient_user_id)
+            appointment, _ = book_appointment(
+                slot_ids[0],
+                None,
+                patient_actor,
+                f'f07-reschedule-{uuid4().hex}',
+            )
+            appointment_id = appointment.appointment_id
+            initial_version = appointment.version
+
+            other_patient = db.session.get(User, other_patient_user_id)
+            with pytest.raises(AppointmentError) as ownership_error:
+                reschedule_appointment(
+                    appointment_id,
+                    slot_ids[1],
+                    initial_version,
+                    other_patient,
+                )
+            assert ownership_error.value.code == 'NOT_FOUND'
+
+            doctor_actor = db.session.get(User, context['doctor_user_id'])
+            with pytest.raises(AppointmentError) as role_error:
+                reschedule_appointment(
+                    appointment_id,
+                    slot_ids[1],
+                    initial_version,
+                    doctor_actor,
+                )
+            assert role_error.value.code == 'FORBIDDEN'
+
+            with pytest.raises(AppointmentError) as stale_version:
+                reschedule_appointment(
+                    appointment_id,
+                    slot_ids[1],
+                    initial_version + 1,
+                    patient_actor,
+                )
+            assert stale_version.value.code == 'VERSION_CONFLICT'
+
+            occupied_appointment, _ = book_appointment(
+                slot_ids[2],
+                None,
+                other_patient,
+                f'f07-occupied-target-{uuid4().hex}',
+            )
+            with pytest.raises(AppointmentError) as occupied_slot:
+                reschedule_appointment(
+                    appointment_id,
+                    slot_ids[2],
+                    initial_version,
+                    patient_actor,
+                )
+            assert occupied_slot.value.code == 'SLOT_UNAVAILABLE'
+            assert db.session.get(Reservation, slot_ids[0]).appointment_id == appointment_id
+            assert db.session.get(Reservation, slot_ids[1]) is None
+            previous_notifications = db.session.execute(
+                select(Notification).where(Notification.appointment_id == appointment_id)
+            ).scalars().all()
+            assert len(previous_notifications) == 2
+            assert {
+                notification.type: notification.status
+                for notification in previous_notifications
+            } == {
+                NotificationType.CONFIRMATION: NotificationStatus.DELIVERED,
+                NotificationType.REMINDER: NotificationStatus.PENDING,
+            }
+
+            rescheduled = reschedule_appointment(
+                appointment_id,
+                slot_ids[1],
+                initial_version,
+                patient_actor,
+            )
+            assert rescheduled.slot_id == slot_ids[1]
+            assert rescheduled.status == AppointmentStatus.BOOKED
+            assert rescheduled.version == initial_version + 1
+            assert db.session.get(Reservation, slot_ids[0]) is None
+            assert db.session.get(Reservation, slot_ids[1]).appointment_id == appointment_id
+            assert get_appointment(appointment_id, patient_actor).slot_id == slot_ids[1]
+            assert appointment_payload(rescheduled, patient_actor)['slotId'] == slot_ids[1]
+
+            notifications = db.session.execute(
+                select(Notification).where(Notification.appointment_id == appointment_id)
+            ).scalars().all()
+            events_by_key = {notification.event_key: notification for notification in notifications}
+            assert len(events_by_key) == 4
+            assert events_by_key[
+                f'appointment:{appointment_id}:confirmation:v1'
+            ].status == NotificationStatus.DELIVERED
+            assert events_by_key[
+                f'appointment:{appointment_id}:reminder:v1'
+            ].status == NotificationStatus.SUPPRESSED
+            assert events_by_key[
+                f'appointment:{appointment_id}:reschedule:v2:confirmation'
+            ].status == NotificationStatus.DELIVERED
+            assert events_by_key[
+                f'appointment:{appointment_id}:reschedule:v2:reminder'
+            ].status == NotificationStatus.PENDING
+
+            audit = db.session.execute(
+                select(AuditLog).where(
+                    AuditLog.action == 'APPOINTMENT_RESCHEDULED',
+                    AuditLog.resource_type == 'appointment',
+                    AuditLog.resource_id == appointment_id,
+                )
+            ).scalar_one()
+            assert audit.audit_metadata == {
+                'oldSlotId': slot_ids[0],
+                'newSlotId': slot_ids[1],
+                'previousVersion': initial_version,
+            }
+
+            occupied_appointment.status = AppointmentStatus.CHECKED_IN
+            db.session.commit()
+            with pytest.raises(AppointmentError) as checked_in_error:
+                reschedule_appointment(
+                    occupied_appointment.appointment_id,
+                    slot_ids[0],
+                    occupied_appointment.version,
+                    other_patient,
+                )
+            assert checked_in_error.value.code == 'APPOINTMENT_CONFLICT'
+    finally:
+        _cleanup_booking_rows(context, slot_ids)
+
+
+def test_railway_receptionist_can_reschedule_for_a_patient(railway_booking_context):
+    context = railway_booking_context
+    receptionist_user_id = context['receptionist_user_id']
+    if receptionist_user_id is None:
+        pytest.skip('No active receptionist is available for rescheduling coverage.')
+
+    app = context['app']
+    patient_user_id = context['patients'][0][1]
+    slot_ids = _create_test_slots(context, [0, 1])
+
+    try:
+        with app.app_context():
+            patient_actor = db.session.get(User, patient_user_id)
+            appointment, _ = book_appointment(
+                slot_ids[0],
+                None,
+                patient_actor,
+                f'f07-reception-reschedule-{uuid4().hex}',
+            )
+            receptionist = db.session.get(User, receptionist_user_id)
+            rescheduled = reschedule_appointment(
+                appointment.appointment_id,
+                slot_ids[1],
+                appointment.version,
+                receptionist,
+            )
+
+            assert rescheduled.slot_id == slot_ids[1]
+            assert rescheduled.patient_id == context['patients'][0][0]
+            assert db.session.get(Reservation, slot_ids[0]) is None
+            assert db.session.get(Reservation, slot_ids[1]).appointment_id == appointment.appointment_id
+    finally:
+        _cleanup_booking_rows(context, slot_ids)
+
+
+def test_railway_cross_doctor_reschedules_lock_in_sorted_order(railway_booking_context):
+    context = railway_booking_context
+    slot_ids = _create_cross_doctor_slots(context)
+    if slot_ids is None:
+        pytest.skip('Two active doctors with two available synthetic slots each are required.')
+
+    app = context['app']
+    patient_a_user_id = context['patients'][0][1]
+    patient_b_user_id = context['patients'][1][1]
+    appointment_ids = []
+
+    try:
+        with app.app_context():
+            patient_a = db.session.get(User, patient_a_user_id)
+            patient_b = db.session.get(User, patient_b_user_id)
+            appointment_a, _ = book_appointment(
+                slot_ids[0],
+                None,
+                patient_a,
+                f'f07-cross-a-{uuid4().hex}',
+            )
+            appointment_b, _ = book_appointment(
+                slot_ids[2],
+                None,
+                patient_b,
+                f'f07-cross-b-{uuid4().hex}',
+            )
+            appointment_ids.extend([appointment_a.appointment_id, appointment_b.appointment_id])
+            appointment_versions = {
+                appointment_a.appointment_id: appointment_a.version,
+                appointment_b.appointment_id: appointment_b.version,
+            }
+
+        def reschedule_concurrently(appointment_id, user_id, target_slot_id):
+            with app.app_context():
+                actor = db.session.get(User, user_id)
+                updated = reschedule_appointment(
+                    appointment_id,
+                    target_slot_id,
+                    appointment_versions[appointment_id],
+                    actor,
+                )
+                return updated.appointment_id, updated.slot_id
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(
+                lambda parameters: reschedule_concurrently(*parameters),
+                [
+                    (appointment_ids[0], patient_a_user_id, slot_ids[3]),
+                    (appointment_ids[1], patient_b_user_id, slot_ids[1]),
+                ],
+            ))
+
+        assert results == [
+            (appointment_ids[0], slot_ids[3]),
+            (appointment_ids[1], slot_ids[1]),
+        ]
     finally:
         _cleanup_booking_rows(context, slot_ids)
 

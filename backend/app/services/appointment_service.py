@@ -23,7 +23,10 @@ from app.models import (
 )
 from app.schedule_policy import load_schedule_policy
 from app.security import hash_token
-from app.services.notification_events import create_booking_notification_events
+from app.services.notification_events import (
+    create_booking_notification_events,
+    create_reschedule_notification_events,
+)
 
 
 _IDEMPOTENCY_KEY_PATTERN = re.compile(r'^[A-Za-z0-9._:-]{1,128}$')
@@ -388,6 +391,208 @@ def cancel_appointment(
         raise
     except IntegrityError:
         db.session.rollback()
+        raise
+
+
+def reschedule_appointment(
+    appointment_id: int,
+    new_slot_id: int,
+    expected_version: int,
+    actor: User,
+) -> Appointment:
+    role_name = actor.role.role_name
+    if role_name not in _BOOKING_ROLES:
+        raise AppointmentError('You may not reschedule appointments.', 'FORBIDDEN', 403)
+    if isinstance(appointment_id, bool) or not isinstance(appointment_id, int) or appointment_id < 1:
+        raise AppointmentError('appointment_id must be a positive integer.', 'VALIDATION_ERROR', 422)
+    if isinstance(new_slot_id, bool) or not isinstance(new_slot_id, int) or new_slot_id < 1:
+        raise AppointmentError('new_slot_id must be a positive integer.', 'VALIDATION_ERROR', 422)
+    if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+        raise AppointmentError('expected_version must be a positive integer.', 'VALIDATION_ERROR', 422)
+
+    patient_id = None
+    if role_name == 'patient':
+        patient_id = db.session.scalar(
+            select(Patient.patient_id).where(Patient.user_id == actor.user_id)
+        )
+        if patient_id is None:
+            raise AppointmentError('Patient profile not found.', 'NOT_FOUND', 404)
+
+    appointment_scope = select(Appointment).where(Appointment.appointment_id == appointment_id)
+    schedule_query = (
+        select(Appointment.slot_id, Slot.doctor_id)
+        .join(Slot, Slot.slot_id == Appointment.slot_id)
+        .where(Appointment.appointment_id == appointment_id)
+    )
+    if patient_id is not None:
+        appointment_scope = appointment_scope.where(Appointment.patient_id == patient_id)
+        schedule_query = schedule_query.where(Appointment.patient_id == patient_id)
+
+    try:
+        current_schedule = db.session.execute(schedule_query).one_or_none()
+        if current_schedule is None:
+            raise AppointmentError('Appointment not found.', 'NOT_FOUND', 404)
+        old_slot_id, old_doctor_id = current_schedule
+        if new_slot_id == old_slot_id:
+            raise AppointmentError(
+                'Choose a different appointment slot.',
+                'VALIDATION_ERROR',
+                422,
+            )
+
+        new_doctor_id = db.session.scalar(
+            select(Slot.doctor_id).where(Slot.slot_id == new_slot_id)
+        )
+        if new_doctor_id is None:
+            raise AppointmentError('Schedule slot not found.', 'NOT_FOUND', 404)
+
+        doctor_ids = sorted({old_doctor_id, new_doctor_id})
+        for doctor_id in doctor_ids:
+            locked_doctor_id = db.session.execute(
+                select(Doctor.doctor_id)
+                .join(Doctor.user)
+                .where(Doctor.doctor_id == doctor_id, User.active.is_(True))
+                .with_for_update()
+            ).scalar_one_or_none()
+            if locked_doctor_id is None:
+                raise AppointmentError('Active doctor not found.', 'NOT_FOUND', 404)
+
+        slot_ids = sorted({old_slot_id, new_slot_id})
+        slots_by_id = {}
+        for slot_id in slot_ids:
+            slot = db.session.execute(
+                select(Slot)
+                .where(Slot.slot_id == slot_id)
+                .with_for_update()
+            ).scalar_one_or_none()
+            if slot is not None:
+                slots_by_id[slot_id] = slot
+        old_slot = slots_by_id.get(old_slot_id)
+        new_slot = slots_by_id.get(new_slot_id)
+        if old_slot is None or new_slot is None:
+            raise AppointmentError('Schedule slot not found.', 'NOT_FOUND', 404)
+        if old_slot.doctor_id != old_doctor_id or new_slot.doctor_id != new_doctor_id:
+            raise AppointmentError(
+                'Schedule details changed. Refresh and try again.',
+                'APPOINTMENT_CONFLICT',
+                409,
+            )
+
+        appointment = db.session.execute(
+            appointment_scope.with_for_update()
+        ).scalar_one_or_none()
+        if appointment is None:
+            raise AppointmentError('Appointment not found.', 'NOT_FOUND', 404)
+        if appointment.slot_id != old_slot_id:
+            raise AppointmentError(
+                'Appointment has changed. Refresh before trying again.',
+                'VERSION_CONFLICT',
+                409,
+            )
+        if appointment.version != expected_version:
+            raise AppointmentError(
+                'Appointment has changed. Refresh before trying again.',
+                'VERSION_CONFLICT',
+                409,
+            )
+        if appointment.status != AppointmentStatus.BOOKED:
+            raise AppointmentError(
+                'Only booked appointments can be rescheduled.',
+                'APPOINTMENT_CONFLICT',
+                409,
+            )
+
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        old_start = old_slot.start_at
+        if old_start.tzinfo is not None:
+            old_start = old_start.astimezone(timezone.utc).replace(tzinfo=None)
+        new_start = new_slot.start_at
+        if new_start.tzinfo is not None:
+            new_start = new_start.astimezone(timezone.utc).replace(tzinfo=None)
+        if old_start <= now:
+            raise AppointmentError(
+                'Past appointments cannot be rescheduled.',
+                'APPOINTMENT_CONFLICT',
+                409,
+            )
+        if new_start <= now:
+            raise AppointmentError(
+                'The selected schedule slot is no longer available.',
+                'SLOT_UNAVAILABLE',
+                409,
+            )
+
+        reservations_by_slot = {}
+        for slot_id in slot_ids:
+            reservation = db.session.execute(
+                select(Reservation)
+                .where(Reservation.slot_id == slot_id)
+                .with_for_update()
+            ).scalar_one_or_none()
+            if reservation is not None:
+                reservations_by_slot[slot_id] = reservation
+        old_reservation = reservations_by_slot.get(old_slot_id)
+        if old_reservation is None or old_reservation.appointment_id != appointment_id:
+            raise AppointmentError(
+                'The current appointment reservation is unavailable.',
+                'APPOINTMENT_CONFLICT',
+                409,
+            )
+        if new_slot_id in reservations_by_slot:
+            raise AppointmentError(
+                'The selected schedule slot is no longer available.',
+                'SLOT_UNAVAILABLE',
+                409,
+            )
+
+        previous_version = appointment.version
+        db.session.delete(old_reservation)
+        db.session.flush()
+        appointment.slot_id = new_slot_id
+        appointment.slot = new_slot
+        appointment.version += 1
+        db.session.add(Reservation(
+            slot_id=new_slot_id,
+            appointment_id=appointment.appointment_id,
+        ))
+        db.session.execute(
+            update(Notification)
+            .where(
+                Notification.appointment_id == appointment.appointment_id,
+                Notification.type == NotificationType.REMINDER,
+                Notification.status == NotificationStatus.PENDING,
+            )
+            .values(status=NotificationStatus.SUPPRESSED)
+        )
+        create_reschedule_notification_events(
+            appointment,
+            current_app.config.get('REMINDER_LEAD_HOURS', 24),
+            now=now,
+        )
+        db.session.add(AuditLog(
+            user_id=actor.user_id,
+            action='APPOINTMENT_RESCHEDULED',
+            resource_type='appointment',
+            resource_id=appointment.appointment_id,
+            audit_metadata={
+                'oldSlotId': old_slot_id,
+                'newSlotId': new_slot_id,
+                'previousVersion': previous_version,
+            },
+        ))
+        db.session.commit()
+        return appointment
+    except AppointmentError:
+        db.session.rollback()
+        raise
+    except IntegrityError as error:
+        db.session.rollback()
+        if _is_reservation_conflict(error):
+            raise AppointmentError(
+                'The selected schedule slot is no longer available.',
+                'SLOT_UNAVAILABLE',
+                409,
+            ) from None
         raise
 
 

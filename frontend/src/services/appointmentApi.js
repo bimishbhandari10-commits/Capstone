@@ -14,6 +14,14 @@ export async function cancelAppointment(appointmentId, expectedVersion, reason) 
   return data.data.appointment
 }
 
+export async function rescheduleAppointment(appointmentId, newSlotId, expectedVersion) {
+  const { data } = await api.post(`/appointments/${appointmentId}/reschedule`, {
+    new_slot_id: newSlotId,
+    expected_version: expectedVersion,
+  })
+  return data.data.appointment
+}
+
 export async function getAppointments({ startDate, endDate, status, patientId, page = 1, limit = 20 } = {}) {
   const params = { page, limit }
   if (startDate) params.start_date = startDate

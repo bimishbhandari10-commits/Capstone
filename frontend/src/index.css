@@ -353,6 +353,47 @@ th, td { border-bottom: 1px solid #e5ecef; padding: 10px; text-align: left; }
   color: #087b72;
 }
 .appointment-cancellation-actions button:disabled { opacity: 0.55; cursor: not-allowed; }
+.appointment-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.appointment-reschedule-dialog {
+  width: min(720px, calc(100% - 32px));
+  max-height: min(90vh, 900px);
+  overflow: auto;
+  border: 1px solid #dce5e8;
+  border-radius: 12px;
+  padding: 24px;
+  color: #172033;
+}
+.appointment-reschedule-dialog::backdrop { background: rgba(16, 42, 67, 0.55); }
+.appointment-reschedule-dialog form { display: grid; gap: 12px; }
+.appointment-reschedule-dialog h3, .appointment-reschedule-dialog p { margin: 0; }
+.appointment-reschedule-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.appointment-reschedule-actions button {
+  width: fit-content;
+  border: 0;
+  border-radius: 6px;
+  padding: 9px 12px;
+  cursor: pointer;
+}
+.appointment-reschedule-actions .primary-button {
+  background: #087b72;
+  color: #fff;
+}
+.appointment-reschedule-actions .secondary-button {
+  border: 1px solid #087b72;
+  background: #fff;
+  color: #087b72;
+}
+.appointment-reschedule-actions button:disabled { opacity: 0.55; cursor: not-allowed; }
 .appointment-details { padding: 16px; border-left: 4px solid #087b72; background: #f7fafb; }
 .appointment-details h4 { margin: 0 0 8px; }
 .appointment-details p { margin: 6px 0; }
