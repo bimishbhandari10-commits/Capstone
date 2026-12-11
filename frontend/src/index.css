@@ -312,6 +312,47 @@ th, td { border-bottom: 1px solid #e5ecef; padding: 10px; text-align: left; }
   background: #fff;
   color: #087b72;
 }
+.appointment-list .danger-button, .appointment-cancellation-actions .danger-button {
+  background: #9b1c31;
+  color: #fff;
+}
+.appointment-cancellation-dialog {
+  width: min(520px, calc(100% - 32px));
+  border: 1px solid #dce5e8;
+  border-radius: 12px;
+  padding: 24px;
+  color: #172033;
+}
+.appointment-cancellation-dialog::backdrop { background: rgba(16, 42, 67, 0.55); }
+.appointment-cancellation-dialog form { display: grid; gap: 12px; }
+.appointment-cancellation-dialog h3, .appointment-cancellation-dialog p { margin: 0; }
+.appointment-cancellation-dialog textarea {
+  width: 100%;
+  border: 1px solid #9aaaba;
+  border-radius: 6px;
+  padding: 9px 10px;
+  resize: vertical;
+}
+.appointment-cancellation-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.appointment-cancellation-actions button {
+  width: fit-content;
+  border: 0;
+  border-radius: 6px;
+  padding: 9px 12px;
+  cursor: pointer;
+}
+.appointment-cancellation-actions .secondary-button {
+  border: 1px solid #087b72;
+  background: #fff;
+  color: #087b72;
+}
+.appointment-cancellation-actions button:disabled { opacity: 0.55; cursor: not-allowed; }
 .appointment-details { padding: 16px; border-left: 4px solid #087b72; background: #f7fafb; }
 .appointment-details h4 { margin: 0 0 8px; }
 .appointment-details p { margin: 6px 0; }

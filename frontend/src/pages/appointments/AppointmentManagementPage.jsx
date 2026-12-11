@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import AppointmentCancellationDialog from '../../components/appointments/AppointmentCancellationDialog'
 import AvailableSlotPicker from '../../components/schedules/AvailableSlotPicker'
 import { getPatients } from '../../services/directoryApi'
 import {
+  cancelAppointment,
   createAppointment,
   getAppointment,
   getAppointments,
@@ -46,6 +48,11 @@ export default function AppointmentManagementPage({ role }) {
   const [selectedDetails, setSelectedDetails] = useState(null)
   const [detailsError, setDetailsError] = useState('')
   const [detailsLoadingId, setDetailsLoadingId] = useState(null)
+  const [cancellationTarget, setCancellationTarget] = useState(null)
+  const [cancellationError, setCancellationError] = useState('')
+  const [cancellationSuccess, setCancellationSuccess] = useState('')
+  const [cancellationDialogError, setCancellationDialogError] = useState('')
+  const [cancellationSubmitting, setCancellationSubmitting] = useState(false)
   const requestKey = useRef(null)
 
   useEffect(() => {
@@ -171,6 +178,45 @@ export default function AppointmentManagementPage({ role }) {
     }
   }
 
+  async function handleCancellation(reason) {
+    if (!cancellationTarget) return
+
+    setCancellationSubmitting(true)
+    setCancellationDialogError('')
+    setCancellationError('')
+    setCancellationSuccess('')
+    try {
+      const cancelledAppointment = await cancelAppointment(
+        cancellationTarget.appointmentId,
+        cancellationTarget.version,
+        reason,
+      )
+      setCancellationTarget(null)
+      setCancellationSuccess('Appointment cancelled. Its time slot is available again.')
+      setAppointmentsLoading(true)
+      setAppointmentsError('')
+      setAppointmentsRefreshKey((current) => current + 1)
+      setSlotRefreshKey((current) => current + 1)
+      if (selectedDetails?.appointmentId === cancelledAppointment.appointmentId) {
+        setSelectedDetails(cancelledAppointment)
+      }
+    } catch (error) {
+      const message = requestErrorMessage(error)
+      if (error.response?.status === 409) {
+        setCancellationTarget(null)
+        setCancellationError(message)
+        setAppointmentsLoading(true)
+        setAppointmentsError('')
+        setAppointmentsRefreshKey((current) => current + 1)
+        setSlotRefreshKey((current) => current + 1)
+      } else {
+        setCancellationDialogError(message)
+      }
+    } finally {
+      setCancellationSubmitting(false)
+    }
+  }
+
   const heading = receptionist
     ? 'Manage appointments'
     : role === 'doctor'
@@ -244,6 +290,8 @@ export default function AppointmentManagementPage({ role }) {
 
       <section className="appointment-list" aria-labelledby="appointments-heading">
         <h3 id="appointments-heading">Appointments</h3>
+        {cancellationSuccess && <p className="form-success" role="status">{cancellationSuccess}</p>}
+        {cancellationError && <p className="form-error" role="alert">{cancellationError}</p>}
         {appointmentsLoading && <p role="status">Loading appointments...</p>}
         {appointmentsError && <p className="form-error" role="alert">{appointmentsError}</p>}
         {!appointmentsLoading && !appointmentsError && appointments.length === 0 && (
@@ -260,6 +308,7 @@ export default function AppointmentManagementPage({ role }) {
                   <th>Start</th>
                   <th>Status</th>
                   <th>Details</th>
+                  {(role === 'patient' || receptionist) && <th>Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -282,6 +331,23 @@ export default function AppointmentManagementPage({ role }) {
                         {detailsLoadingId === appointment.appointmentId ? 'Loading...' : 'View'}
                       </button>
                     </td>
+                    {(role === 'patient' || receptionist) && (
+                      <td>
+                        {appointment.status === 'BOOKED' && (
+                          <button
+                            type="button"
+                            className="danger-button"
+                            onClick={() => {
+                              setCancellationDialogError('')
+                              setCancellationError('')
+                              setCancellationTarget(appointment)
+                            }}
+                          >
+                            Cancel
+                          </button>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -303,6 +369,16 @@ export default function AppointmentManagementPage({ role }) {
           </section>
         )}
       </section>
+      {cancellationTarget && (
+        <AppointmentCancellationDialog
+          appointment={cancellationTarget}
+          timezone={timezone}
+          error={cancellationDialogError}
+          submitting={cancellationSubmitting}
+          onClose={() => setCancellationTarget(null)}
+          onConfirm={handleCancellation}
+        />
+      )}
     </section>
   )
 }

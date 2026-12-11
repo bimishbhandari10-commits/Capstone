@@ -9,6 +9,7 @@ from app.services.appointment_service import (
     AppointmentError,
     appointment_payload,
     book_appointment,
+    cancel_appointment,
     get_appointment,
     list_appointments,
     validate_idempotency_key,
@@ -176,3 +177,45 @@ def get_appointment_detail(appointment_id: int):
     except AppointmentError as error:
         return _appointment_error(error)
     return jsonify({'data': {'appointment': appointment_payload(appointment, actor)}})
+
+
+@appointments_bp.route('/<int:appointment_id>/cancel', methods=['POST'])
+@require_roles('patient', 'receptionist')
+@require_csrf
+def post_appointment_cancellation(appointment_id: int):
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or set(body) - {'expected_version', 'reason'}:
+        return jsonify({
+            'error': {
+                'code': 'VALIDATION_ERROR',
+                'message': 'A JSON object with expected_version and optional reason is required.',
+            }
+        }), 422
+
+    expected_version = body.get('expected_version')
+    if (
+        isinstance(expected_version, bool)
+        or not isinstance(expected_version, int)
+        or expected_version < 1
+    ):
+        return jsonify({
+            'error': {
+                'code': 'VALIDATION_ERROR',
+                'message': 'expected_version must be a positive integer.',
+            }
+        }), 422
+
+    actor = get_current_user()
+    try:
+        appointment = cancel_appointment(
+            appointment_id,
+            expected_version,
+            actor,
+            body.get('reason'),
+        )
+    except AppointmentError as error:
+        return _appointment_error(error)
+
+    return jsonify({
+        'data': {'appointment': appointment_payload(appointment, actor)}
+    })

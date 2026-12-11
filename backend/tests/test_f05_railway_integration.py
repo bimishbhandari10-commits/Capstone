@@ -4,15 +4,18 @@ from datetime import date, datetime, time, timedelta, timezone
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.engine import make_url
 
 from app import create_app, db
 from app.models import (
     Appointment,
+    AppointmentStatus,
     AuditLog,
     Doctor,
     Notification,
+    NotificationStatus,
+    NotificationType,
     Patient,
     Reservation,
     Role,
@@ -25,6 +28,7 @@ from app.services.appointment_service import (
     AppointmentError,
     appointment_payload,
     book_appointment,
+    cancel_appointment,
     get_appointment,
     list_appointments,
 )
@@ -159,7 +163,7 @@ def _cleanup_booking_rows(context, slot_ids):
                 ),
                 select(AuditLog).where(
                     AuditLog.resource_type == 'appointment',
-                    AuditLog.action == 'APPOINTMENT_BOOKED',
+                    AuditLog.action.in_(['APPOINTMENT_BOOKED', 'APPOINTMENT_CANCELLED']),
                     AuditLog.resource_id.in_(appointment_ids),
                 ),
             )
@@ -279,6 +283,172 @@ def test_railway_booking_idempotency_events_and_ownership(railway_booking_contex
             )
             assert reception_replayed is False
             assert reception_booking.patient_id == other_patient_id
+    finally:
+        _cleanup_booking_rows(context, slot_ids)
+
+
+def test_railway_cancellation_releases_slot_and_suppresses_reminder(railway_booking_context):
+    context = railway_booking_context
+    app = context['app']
+    patient_id, patient_user_id = context['patients'][0]
+    other_patient_user_id = context['patients'][1][1]
+    slot_ids = _create_test_slots(context, [0])
+
+    try:
+        with app.app_context():
+            patient_actor = db.session.get(User, patient_user_id)
+            appointment, replayed = book_appointment(
+                slot_ids[0],
+                None,
+                patient_actor,
+                f'f06-cancel-{uuid4().hex}',
+            )
+            appointment_id = appointment.appointment_id
+            initial_version = appointment.version
+            assert replayed is False
+
+            other_patient = db.session.get(User, other_patient_user_id)
+            with pytest.raises(AppointmentError) as ownership_error:
+                cancel_appointment(appointment_id, initial_version, other_patient)
+            assert ownership_error.value.code == 'NOT_FOUND'
+
+            doctor_actor = db.session.get(User, context['doctor_user_id'])
+            with pytest.raises(AppointmentError) as role_error:
+                cancel_appointment(appointment_id, initial_version, doctor_actor)
+            assert role_error.value.code == 'FORBIDDEN'
+
+            with pytest.raises(AppointmentError) as stale_version:
+                cancel_appointment(appointment_id, initial_version + 1, patient_actor)
+            assert stale_version.value.code == 'VERSION_CONFLICT'
+
+            cancelled = cancel_appointment(
+                appointment_id,
+                initial_version,
+                patient_actor,
+                'Patient requested cancellation',
+            )
+            assert cancelled.status == AppointmentStatus.CANCELLED
+            assert cancelled.version == initial_version + 1
+            assert db.session.get(Reservation, slot_ids[0]) is None
+
+            retained = get_appointment(appointment_id, patient_actor)
+            assert retained.status == AppointmentStatus.CANCELLED
+            assert retained.patient_id == patient_id
+
+            notifications = db.session.execute(
+                select(Notification).where(Notification.appointment_id == appointment_id)
+            ).scalars().all()
+            notification_statuses = {
+                notification.type: notification.status for notification in notifications
+            }
+            assert notification_statuses == {
+                NotificationType.CONFIRMATION: NotificationStatus.DELIVERED,
+                NotificationType.REMINDER: NotificationStatus.SUPPRESSED,
+            }
+
+            audit = db.session.execute(
+                select(AuditLog).where(
+                    AuditLog.action == 'APPOINTMENT_CANCELLED',
+                    AuditLog.resource_type == 'appointment',
+                    AuditLog.resource_id == appointment_id,
+                )
+            ).scalar_one()
+            assert audit.audit_metadata == {
+                'slotId': slot_ids[0],
+                'previousVersion': 1,
+                'reason': 'Patient requested cancellation',
+            }
+
+            with pytest.raises(AppointmentError) as repeat_cancellation:
+                cancel_appointment(appointment_id, cancelled.version, patient_actor)
+            assert repeat_cancellation.value.code == 'APPOINTMENT_CONFLICT'
+    finally:
+        _cleanup_booking_rows(context, slot_ids)
+
+
+def test_railway_receptionist_can_cancel_for_a_patient(railway_booking_context):
+    context = railway_booking_context
+    receptionist_user_id = context['receptionist_user_id']
+    if receptionist_user_id is None:
+        pytest.skip('No active receptionist is available for cancellation coverage.')
+
+    app = context['app']
+    patient_user_id = context['patients'][0][1]
+    slot_ids = _create_test_slots(context, [0])
+
+    try:
+        with app.app_context():
+            patient_actor = db.session.get(User, patient_user_id)
+            appointment, _ = book_appointment(
+                slot_ids[0],
+                None,
+                patient_actor,
+                f'f06-reception-cancel-{uuid4().hex}',
+            )
+            receptionist = db.session.get(User, receptionist_user_id)
+            cancelled = cancel_appointment(
+                appointment.appointment_id,
+                appointment.version,
+                receptionist,
+            )
+
+            assert cancelled.status == AppointmentStatus.CANCELLED
+            assert db.session.get(Reservation, slot_ids[0]) is None
+    finally:
+        _cleanup_booking_rows(context, slot_ids)
+
+
+def test_railway_cancellation_rejects_past_and_checked_in_appointments(railway_booking_context):
+    context = railway_booking_context
+    app = context['app']
+    patient_user_id = context['patients'][0][1]
+    slot_ids = _create_test_slots(context, [0, 1])
+
+    try:
+        with app.app_context():
+            patient_actor = db.session.get(User, patient_user_id)
+            past_appointment, _ = book_appointment(
+                slot_ids[0],
+                None,
+                patient_actor,
+                f'f06-past-cancel-{uuid4().hex}',
+            )
+            future_start = db.session.get(Slot, slot_ids[0]).start_at
+            db.session.execute(
+                update(Slot)
+                .where(Slot.slot_id == slot_ids[0])
+                .values(start_at=datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=1))
+            )
+            db.session.commit()
+            with pytest.raises(AppointmentError) as past_error:
+                cancel_appointment(
+                    past_appointment.appointment_id,
+                    past_appointment.version,
+                    patient_actor,
+                )
+            assert past_error.value.code == 'APPOINTMENT_CONFLICT'
+            db.session.execute(
+                update(Slot)
+                .where(Slot.slot_id == slot_ids[0])
+                .values(start_at=future_start)
+            )
+            db.session.commit()
+
+            checked_in_appointment, _ = book_appointment(
+                slot_ids[1],
+                None,
+                patient_actor,
+                f'f06-checked-in-cancel-{uuid4().hex}',
+            )
+            checked_in_appointment.status = AppointmentStatus.CHECKED_IN
+            db.session.commit()
+            with pytest.raises(AppointmentError) as checked_in_error:
+                cancel_appointment(
+                    checked_in_appointment.appointment_id,
+                    checked_in_appointment.version,
+                    patient_actor,
+                )
+            assert checked_in_error.value.code == 'APPOINTMENT_CONFLICT'
     finally:
         _cleanup_booking_rows(context, slot_ids)
 

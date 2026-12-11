@@ -7,6 +7,13 @@ export async function createAppointment(payload, idempotencyKey) {
   return data.data
 }
 
+export async function cancelAppointment(appointmentId, expectedVersion, reason) {
+  const payload = { expected_version: expectedVersion }
+  if (reason) payload.reason = reason
+  const { data } = await api.post(`/appointments/${appointmentId}/cancel`, payload)
+  return data.data.appointment
+}
+
 export async function getAppointments({ startDate, endDate, status, patientId, page = 1, limit = 20 } = {}) {
   const params = { page, limit }
   if (startDate) params.start_date = startDate

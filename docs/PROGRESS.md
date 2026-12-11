@@ -1,13 +1,13 @@
 # Current state (feature implementation plan)
 
-- Current phase: F05 (DONE)
-- Last verified phase: F05
-- Next phase: F06 (PENDING; do not start until selected)
+- Current phase: F06 (DONE)
+- Last verified phase: F06
+- Next phase: F07 (PENDING; do not start until selected)
 - Prioritized follow-up: shared role dashboards (IN_PROGRESS; user-approved priority; existing APIs only)
 - Baseline: F01 Railway migration, 12 application tables and seed remain intact
 - Accepted demo decisions: Asia/Kathmandu timezone; Monday-Friday, 09:00-17:00; 30-minute slots; secure env password only; no demo password committed
 - Environment: `backend/.env` remains at its existing location; Railway MySQL only
-- Current blocker: dashboard browser smoke is NOT_RUN because integrated browser connections timed out and no local Playwright package is available. Railway integration writes require the explicit `SMARTCARE_RAILWAY_TEST_WRITES=YES` opt-in and use synthetic records with targeted cleanup. No local or alternate database is used. The existing localhost:5000 service remains untouched
+- Current blocker: shared-dashboard browser smoke remains NOT_RUN. F06 cancellation browser checks used isolated mocked API responses. Railway integration writes require the explicit `SMARTCARE_RAILWAY_TEST_WRITES=YES` opt-in and use synthetic records with targeted cleanup. No local or alternate database is used. The existing localhost:5000 service remains untouched
 - F02 changes:
   - Flask auth routes and patient registration service
   - Opaque hashed DB-backed sessions, secure cookies, CSRF and login throttling
@@ -29,6 +29,11 @@
   - Patient, receptionist and doctor appointment list/detail APIs with role-scoped fields and ownership
   - Patient and receptionist booking UI with idempotent retries, refreshed availability on conflicts and appointment details
   - Railway-only opt-in integration coverage for booking, reception booking, ownership, idempotency, notifications, rollback and concurrency
+- F06 changes:
+  - Patient-owned and receptionist cancellation endpoint with CSRF, expected-version checks and safe optional reason validation
+  - Atomic future BOOKED cancellation, version increment, reservation release, pending reminder suppression and audit event; appointment history retained
+  - Reusable accessible cancellation dialog; patient/reception pages refresh appointments and slot availability, and display/refresh on 409 conflicts
+  - Railway-only opt-in integration coverage for patient/reception cancellation, ownership, role denial, stale version, past/check-in rejection, reminder suppression, reservation release and retained history
 - User-prioritized dashboard follow-up (IN_PROGRESS):
   - Shared metric, panel, appointment-preview and quick-action components for all four roles
   - Live appointment data for patients, receptionists and doctors; active-doctor and clinic-schedule data for administrators
@@ -78,9 +83,18 @@
   - Shared-dashboard `npm --prefix frontend run lint`: passed
   - Shared-dashboard `npm --prefix frontend run build`: passed
   - Isolated Vite dashboard page returned HTTP 200
-  - Dashboard browser smoke: NOT_RUN; integrated browser connections timed out and no local Playwright package is installed
+  - Dashboard browser smoke: NOT_RUN
   - Dashboard work makes no database writes; all displayed data uses existing API clients
-- Resume action: retry the dashboard browser smoke when browser access is available, then close the user-prioritized dashboard follow-up. F06 cancellation remains pending and must not start automatically. Use only Railway for database-backed tests
+  - Read-only `flask db current`: Alembic revision `a5053bff22db (head)` on configured Railway MySQL
+  - `Set-Location backend; .\venv\Scripts\python.exe -m pytest tests -q`: 45 passed, 9 opt-in Railway tests skipped
+  - `SMARTCARE_RAILWAY_TEST_WRITES=YES` with the focused F06 Railway integration tests: 3 passed; existing SQLAlchemy `datetime.utcnow()` deprecation warnings only
+  - `Set-Location backend; .\venv\Scripts\python.exe -m compileall -q app tests`: passed
+  - `npm --prefix frontend run lint`: passed
+  - `npm --prefix frontend run build`: passed
+  - Browser smoke with isolated mocked APIs verified patient cancellation dialog/reason/payload and refreshed CANCELLED state; stale-version 409 displayed the conflict and refreshed the appointment state without retry
+  - `git diff --check`: passed
+  - Historical `database/01_schema.sql`, `02_seed.sql` and `03_verify.sql` retained as documented reference material; runtime migration is current
+- Resume action: F06 is complete. Wait for explicit selection before starting F07. The separately prioritized dashboard browser smoke remains outstanding. Use only Railway for database-backed tests
 
 | Phase | Status | Evidence |
 | --- | --- | --- |
@@ -90,4 +104,5 @@
 | F03 | DONE | Patient management and doctor directory verified |
 | F04 | DONE | Backend suite, Railway-only CRUD/availability/reference/ownership/concurrency integration checks, compile and frontend lint/build passed |
 | F05 | DONE | Railway booking/idempotency/ownership/notification/rollback/concurrency tests, backend regression suite, compile, frontend lint/build and patient/receptionist Playwright flows passed |
-| F06-F18 | PENDING | Not started |
+| F06 | DONE | Patient/reception cancellation, MySQL atomicity and cleanup, regression suite, browser smoke, frontend lint/build passed |
+| F07-F18 | PENDING | Not started |

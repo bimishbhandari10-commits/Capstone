@@ -3,7 +3,7 @@ import re
 from datetime import date, datetime, time, timedelta, timezone
 
 from flask import current_app
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
@@ -13,6 +13,9 @@ from app.models import (
     AppointmentStatus,
     AuditLog,
     Doctor,
+    Notification,
+    NotificationStatus,
+    NotificationType,
     Patient,
     Reservation,
     Slot,
@@ -241,6 +244,150 @@ def book_appointment(
                 'SLOT_UNAVAILABLE',
                 409,
             ) from None
+        raise
+
+
+def cancel_appointment(
+    appointment_id: int,
+    expected_version: int,
+    actor: User,
+    reason: str | None = None,
+) -> Appointment:
+    role_name = actor.role.role_name
+    if role_name not in _BOOKING_ROLES:
+        raise AppointmentError('You may not cancel appointments.', 'FORBIDDEN', 403)
+    if isinstance(appointment_id, bool) or not isinstance(appointment_id, int) or appointment_id < 1:
+        raise AppointmentError('appointment_id must be a positive integer.', 'VALIDATION_ERROR', 422)
+    if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+        raise AppointmentError('expected_version must be a positive integer.', 'VALIDATION_ERROR', 422)
+    if reason is not None:
+        if not isinstance(reason, str) or len(reason) > 500:
+            raise AppointmentError('reason must be a string of at most 500 characters.', 'VALIDATION_ERROR', 422)
+        reason = reason.strip() or None
+        if reason is not None and any(ord(character) < 32 or ord(character) == 127 for character in reason):
+            raise AppointmentError('reason contains unsupported control characters.', 'VALIDATION_ERROR', 422)
+
+    patient_id = None
+    if role_name == 'patient':
+        patient_id = db.session.scalar(
+            select(Patient.patient_id).where(Patient.user_id == actor.user_id)
+        )
+        if patient_id is None:
+            raise AppointmentError('Patient profile not found.', 'NOT_FOUND', 404)
+
+    appointment_scope = select(Appointment).where(Appointment.appointment_id == appointment_id)
+    if patient_id is not None:
+        appointment_scope = appointment_scope.where(Appointment.patient_id == patient_id)
+    schedule_query = (
+        select(Appointment.slot_id, Slot.doctor_id)
+        .join(Slot, Slot.slot_id == Appointment.slot_id)
+        .where(Appointment.appointment_id == appointment_id)
+    )
+    if patient_id is not None:
+        schedule_query = schedule_query.where(Appointment.patient_id == patient_id)
+
+    try:
+        target = db.session.execute(schedule_query).one_or_none()
+        if target is None:
+            raise AppointmentError('Appointment not found.', 'NOT_FOUND', 404)
+
+        slot_id, doctor_id = target
+        locked_doctor_id = db.session.execute(
+            select(Doctor.doctor_id)
+            .where(Doctor.doctor_id == doctor_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        if locked_doctor_id is None:
+            raise AppointmentError('Appointment schedule was not found.', 'NOT_FOUND', 404)
+
+        slot = db.session.execute(
+            select(Slot)
+            .where(Slot.slot_id == slot_id, Slot.doctor_id == doctor_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        if slot is None:
+            raise AppointmentError('Appointment schedule was not found.', 'NOT_FOUND', 404)
+
+        appointment = db.session.execute(
+            appointment_scope.with_for_update()
+        ).scalar_one_or_none()
+        if appointment is None:
+            raise AppointmentError('Appointment not found.', 'NOT_FOUND', 404)
+        if appointment.slot_id != slot_id:
+            raise AppointmentError(
+                'Appointment schedule has changed. Refresh before trying again.',
+                'VERSION_CONFLICT',
+                409,
+            )
+        if appointment.version != expected_version:
+            raise AppointmentError(
+                'Appointment has changed. Refresh the appointment before trying again.',
+                'VERSION_CONFLICT',
+                409,
+            )
+        if appointment.status != AppointmentStatus.BOOKED:
+            raise AppointmentError(
+                'Only booked appointments can be cancelled.',
+                'APPOINTMENT_CONFLICT',
+                409,
+            )
+
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        slot_start = slot.start_at
+        if slot_start.tzinfo is not None:
+            slot_start = slot_start.astimezone(timezone.utc).replace(tzinfo=None)
+        if slot_start <= now:
+            raise AppointmentError(
+                'Only future appointments can be cancelled.',
+                'APPOINTMENT_CONFLICT',
+                409,
+            )
+
+        reservation = db.session.execute(
+            select(Reservation)
+            .where(Reservation.slot_id == appointment.slot_id)
+            .with_for_update()
+        ).scalar_one_or_none()
+        if reservation is None or reservation.appointment_id != appointment.appointment_id:
+            raise AppointmentError(
+                'The appointment reservation is no longer available.',
+                'APPOINTMENT_CONFLICT',
+                409,
+            )
+
+        previous_version = appointment.version
+        appointment.status = AppointmentStatus.CANCELLED
+        appointment.version += 1
+        db.session.delete(reservation)
+        db.session.execute(
+            update(Notification)
+            .where(
+                Notification.appointment_id == appointment.appointment_id,
+                Notification.type == NotificationType.REMINDER,
+                Notification.status == NotificationStatus.PENDING,
+            )
+            .values(status=NotificationStatus.SUPPRESSED)
+        )
+        audit_metadata = {
+            'slotId': appointment.slot_id,
+            'previousVersion': previous_version,
+        }
+        if reason is not None:
+            audit_metadata['reason'] = reason
+        db.session.add(AuditLog(
+            user_id=actor.user_id,
+            action='APPOINTMENT_CANCELLED',
+            resource_type='appointment',
+            resource_id=appointment.appointment_id,
+            audit_metadata=audit_metadata,
+        ))
+        db.session.commit()
+        return appointment
+    except AppointmentError:
+        db.session.rollback()
+        raise
+    except IntegrityError:
+        db.session.rollback()
         raise
 
 
