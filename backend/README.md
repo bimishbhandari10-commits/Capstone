@@ -1,23 +1,45 @@
 # Backend
 
-The current Flask application is a development skeleton with `GET /api/v1/health`. Configure `backend/.env` for a local MySQL or Railway public TCP connection, then run it from this directory after installing `requirements.txt`:
+The backend is a Flask application factory in `app/` with SQLAlchemy, Alembic migrations and blueprints under `app/controllers/`.
 
-```powershell
-python run.py
-```
-
-The development server listens on `http://localhost:5000`. To verify the configured database, run `python -m scripts.check_database`; it executes only `SELECT VERSION()` and `SELECT 1`. Run the backend tests from the repository root with `python -m pytest`.
-
-`backend/config.py` loads `backend/.env` without overriding process environment variables. It supports Railway `MYSQL_PUBLIC_URL`, `DATABASE_URL`, `MYSQL_URL`, and local/Railway host variables. Public Railway connections use TLS; `DB_SSL_VERIFY=true` verifies certificates and `DB_SSL_VERIFY=false` is available only for the Railway proxy certificate issue. Secrets must stay outside Git, logs and frontend code. Automated database tests use a separate `TEST_DATABASE_URL`.
-
-F01 migration commands:
+From the repository root:
 
 ```powershell
 Set-Location backend
-python -m flask --app app:create_app db upgrade
-$env:DEMO_PASSWORD='<secure-local-value>'
-python -m scripts.seed_database
-python -m scripts.check_database
+Copy-Item .env.example .env
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-The seed is rerunnable and creates six fictional active accounts plus isolation fixtures and future slots. The migration defines exactly 12 application tables; Alembic also uses one separate `alembic_version` table. Historical SQL files remain reference-only.
+Set `MYSQL_PUBLIC_URL`, `SECRET_KEY` and TLS settings in `backend/.env`. The application uses the configured Railway MySQL database; do not switch it to a local or alternate database.
+
+Apply migrations and optionally seed synthetic demo data:
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app app:create_app db upgrade
+.\.venv\Scripts\python.exe -m scripts.seed_database
+```
+
+Start the server:
+
+```powershell
+.\.venv\Scripts\python.exe run.py
+```
+
+The development server listens on `http://127.0.0.1:5000`.
+
+Verify the database connection:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.check_database
+```
+
+This executes only `SELECT VERSION()` and `SELECT 1`; it makes no writes.
+
+Run tests from the repository root:
+
+```powershell
+.\backend\.venv\Scripts\python.exe -m pytest backend/tests -q
+```
+
+`backend/config.py` loads `backend/.env` without overriding process environment variables. It supports Railway `MYSQL_PUBLIC_URL`, `DATABASE_URL`, `MYSQL_URL`, and local/Railway host variables. Public Railway connections use TLS; `DB_SSL_VERIFY=true` verifies certificates and `DB_SSL_VERIFY=false` is available only for the Railway proxy certificate issue. Secrets must stay outside Git, logs and frontend code. Automated database tests use a separate `TEST_DATABASE_URL`.

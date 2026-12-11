@@ -29,56 +29,119 @@ React and Vite (frontend), Python Flask and SQLAlchemy (backend), MySQL 8.4 Inno
 ```
 
 ## Current status
-F00 setup checks passed on 2026-12-09. F01 is implemented and verified against the Railway MySQL database: 12 application tables are migrated, active fictional accounts and future slots are seeded, and backend tests pass. F02 authentication and authorization are verified. F03 receptionist patient management and the doctor directory are implemented and verified. F04 doctor schedule management and slot availability are verified, including opt-in Railway integration tests and Playwright availability checks. F05 appointment booking, lists and confirmation events are implemented and verified, including Railway booking/concurrency tests and patient/receptionist Playwright flows. Shared dashboards for all four roles are implemented using existing API data; lint/build pass, with browser validation pending. See `docs/PROGRESS.md`.
+F01-F12 contain implemented backend and frontend functionality. F08-F12 are in progress and their Railway synthetic-write/browser gates are deferred. The latest regression evidence is recorded in `docs/PROGRESS.md`.
 
 ## Run locally
-Keep the existing Railway connection in `backend/.env`; this project uses Railway MySQL only, including for database-backed tests. Do not point the app or tests at a local or alternate database. Never commit `.env` or paste its contents into source files, frontend configuration or logs. Railway public TCP uses TLS; `DB_SSL_VERIFY` can enable verified certificates when a trusted CA is configured.
+### Prerequisites
+- Python 3.13 or a compatible Python 3 runtime
+- Node.js and npm
+- A configured Railway MySQL database
+- PowerShell
 
-Use separate terminals from the repository root.
+This project uses the Railway MySQL schema for the application and database-backed tests. Do not configure a local or alternate application database. Never commit `backend/.env`, paste credentials into source files, or print database URLs in logs.
 
-Backend (Python 3.13 or a compatible version):
+### 1. Configure the backend
+From the repository root:
+
 ```powershell
 Set-Location backend
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+Copy-Item .env.example .env
+```
+
+Edit `backend/.env` and set:
+- `MYSQL_PUBLIC_URL` to the Railway public MySQL connection URL.
+- `SECRET_KEY` to a unique long random value.
+- `DB_SSL_VERIFY=true` when a trusted certificate is available. Keep `DB_SSL_VERIFY=false` only if Railway's proxy certificate requires that fallback.
+
+Do not put credentials or the secret key in frontend files or `VITE_*` variables.
+
+### 2. Create the Python environment and install dependencies
+Run in PowerShell from the repository root:
+
+```powershell
+Set-Location backend
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+After setup, use `backend\.venv\Scripts\python.exe` for backend commands.
+
+### 3. Initialize or verify the database
+For a database that has not been migrated:
+
+```powershell
+Set-Location backend
+.\.venv\Scripts\python.exe -m flask --app app:create_app db upgrade
+```
+
+For synthetic demo data, enter a password of at least 12 characters when prompted:
+
+```powershell
+Set-Location backend
+.\.venv\Scripts\python.exe -m scripts.seed_database
+```
+
+The seed is rerunnable and creates fictional accounts plus future slots. It does not commit a demo password. To seed without an interactive password, set `DEMO_PASSWORD` only in the current PowerShell process, not in source files or committed configuration.
+
+Verify the configured database:
+
+```powershell
+Set-Location backend
+.\.venv\Scripts\python.exe -m scripts.check_database
+```
+
+This is a read-only check that runs `SELECT VERSION()` and `SELECT 1`.
+
+### 4. Start the backend
+Keep the backend terminal at the repository root and run:
+
+```powershell
+Set-Location backend
 .\.venv\Scripts\python.exe run.py
 ```
 
-Frontend:
+Flask listens on `http://127.0.0.1:5000`.
+
+### 5. Install frontend dependencies and start Vite
+Open a second terminal at the repository root:
+
 ```powershell
-Set-Location frontend
-npm install
-npm run dev
+npm --prefix frontend install
+npm --prefix frontend run dev
 ```
 
-The Vite development server proxies `/api` to Flask at `http://localhost:5000` by default. To use another backend port, set `SMARTCARE_API_PROXY_TARGET` before starting Vite (for example, `http://127.0.0.1:5001`). With both servers running, verify the connection in PowerShell:
+Vite serves the frontend at `http://localhost:5173` and proxies `/api` to `http://localhost:5000`. To use another backend port, set `SMARTCARE_API_PROXY_TARGET` in the process environment before starting Vite:
+
+```powershell
+$env:SMARTCARE_API_PROXY_TARGET = "http://127.0.0.1:5001"
+npm --prefix frontend run dev
+```
+
+With both servers running, verify the through-proxy health endpoint:
+
 ```powershell
 Invoke-RestMethod http://localhost:5173/api/v1/health
 ```
-The current health response is `{"status":"ok"}`. The health route does not verify database connectivity.
 
-To verify MySQL from the `backend/` directory, run:
-```powershell
-python -m scripts.check_database
-```
-This runs only `SELECT VERSION()` and `SELECT 1`; it makes no writes.
+The health response is `{"status":"ok"}`. The route confirms the Flask process but does not verify database connectivity.
 
-Run checks from the repository root:
+## Validation
+Run from the repository root:
+
 ```powershell
-python -m pytest
+.\backend\.venv\Scripts\python.exe -m pytest backend/tests -q
 npm --prefix frontend run lint
 npm --prefix frontend run build
 ```
 
 ## Database status
-Use only the configured Railway MySQL connection for database-backed project tests. The default backend suite makes no Railway test writes; the F04 and F05 integration tests are skipped unless `SMARTCARE_RAILWAY_TEST_WRITES=YES` is explicitly set. Those tests verify the Railway host and selected schema, create synthetic records, and clean up only the exact rows they create. They never drop or truncate tables. The SQL files under `database/` are reference baseline scripts; do not run them against the active database. The sample accounts are disabled and have no usable passwords.
+Use only the configured Railway MySQL connection for database-backed project tests. The default backend suite makes no Railway test writes; guarded Railway integration tests are skipped unless `SMARTCARE_RAILWAY_TEST_WRITES=YES` is explicitly set. Those tests verify the Railway host and selected schema, create synthetic records, and clean up only the exact rows they create. They never drop or truncate tables. The SQL files under `database/` are reference baseline scripts; do not run them against the active database. Synthetic accounts receive the password supplied through `DEMO_PASSWORD` or the seed prompt; never use or publish real credentials.
 
 Run the opt-in F04 and F05 integration checks from the repository root in PowerShell:
 ```powershell
 $env:SMARTCARE_RAILWAY_TEST_WRITES = "YES"
-python -m pytest backend\tests\test_f04_railway_integration.py -q
-python -m pytest backend\tests\test_f05_railway_integration.py -q
+.\backend\.venv\Scripts\python.exe -m pytest backend\tests\test_f04_railway_integration.py -q
+.\backend\.venv\Scripts\python.exe -m pytest backend\tests\test_f05_railway_integration.py -q
 Remove-Item Env:\SMARTCARE_RAILWAY_TEST_WRITES
 ```
 
