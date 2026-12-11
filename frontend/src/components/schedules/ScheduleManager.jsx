@@ -170,6 +170,7 @@ export default function ScheduleManager({ administrator = false }) {
           <input
             id="schedule-date"
             type="date"
+            min={config ? clinicDateNow(config.timezone) : undefined}
             value={date}
             onChange={(event) => setDate(event.target.value)}
             required

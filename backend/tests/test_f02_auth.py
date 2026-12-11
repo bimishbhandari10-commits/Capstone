@@ -1,3 +1,5 @@
+import pytest
+
 from app.security import (
     normalize_email,
     validate_password,
@@ -52,3 +54,17 @@ def test_login_validation_reaches_safe_error_without_database(client):
         },
     )
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize('payload', [[], 'not an object', 1])
+def test_auth_mutations_reject_non_object_json(client, payload):
+    csrf = client.get('/api/v1/auth/csrf').get_json()['data']['csrfToken']
+    headers = {'X-CSRF-Token': csrf}
+
+    login = client.post('/api/v1/auth/login', json=payload, headers=headers)
+    registration = client.post('/api/v1/auth/register', json=payload, headers=headers)
+
+    assert login.status_code == 422
+    assert registration.status_code == 422
+    assert login.get_json()['error']['code'] == 'VALIDATION_ERROR'
+    assert registration.get_json()['error']['code'] == 'VALIDATION_ERROR'

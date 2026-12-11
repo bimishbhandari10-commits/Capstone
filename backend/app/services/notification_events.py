@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from app import db
 from app.models import (
@@ -7,16 +7,11 @@ from app.models import (
     NotificationStatus,
     NotificationType,
 )
-
-
-def _utc_naive(value: datetime) -> datetime:
-    if value.tzinfo is not None:
-        return value.astimezone(timezone.utc).replace(tzinfo=None)
-    return value
+from app.validation import as_utc_naive, is_positive_int, utc_now_naive
 
 
 def _validate_reminder_lead_hours(reminder_lead_hours: int) -> None:
-    if isinstance(reminder_lead_hours, bool) or not isinstance(reminder_lead_hours, int) or reminder_lead_hours < 1:
+    if not is_positive_int(reminder_lead_hours):
         raise ValueError('REMINDER_LEAD_HOURS must be a positive integer.')
 
 
@@ -41,7 +36,7 @@ def _add_reminder(
     event_key: str,
     now: datetime,
 ) -> None:
-    slot_start = _utc_naive(appointment.slot.start_at)
+    slot_start = as_utc_naive(appointment.slot.start_at)
     reminder_due_at = slot_start - timedelta(hours=reminder_lead_hours)
     if reminder_due_at > now:
         db.session.add(Notification(
@@ -59,7 +54,7 @@ def create_booking_notification_events(
     now: datetime | None = None,
 ) -> None:
     _validate_reminder_lead_hours(reminder_lead_hours)
-    now = _utc_naive(now or datetime.now(timezone.utc))
+    now = utc_now_naive(now)
     _add_confirmation(
         appointment,
         f'appointment:{appointment.appointment_id}:confirmation:v1',
@@ -79,7 +74,7 @@ def create_reschedule_notification_events(
     now: datetime | None = None,
 ) -> None:
     _validate_reminder_lead_hours(reminder_lead_hours)
-    now = _utc_naive(now or datetime.now(timezone.utc))
+    now = utc_now_naive(now)
     event_prefix = f'appointment:{appointment.appointment_id}:reschedule:v{appointment.version}'
     _add_confirmation(appointment, f'{event_prefix}:confirmation', now)
     _add_reminder(

@@ -50,7 +50,13 @@ def csrf():
 @auth_bp.route('/register', methods=['POST'])
 @require_csrf
 def register():
-    body = request.get_json(silent=True) or {}
+    body = request.get_json(silent=True)
+    if body is None:
+        body = {}
+    if not isinstance(body, dict):
+        return jsonify({
+            'error': {'code': 'VALIDATION_ERROR', 'message': 'A JSON object is required.'}
+        }), 422
     name = body.get('name')
     email = body.get('email')
     password = body.get('password')
@@ -112,7 +118,13 @@ def register():
 @auth_bp.route('/login', methods=['POST'])
 @require_csrf
 def login():
-    body = request.get_json(silent=True) or {}
+    body = request.get_json(silent=True)
+    if body is None:
+        body = {}
+    if not isinstance(body, dict):
+        return jsonify({
+            'error': {'code': 'VALIDATION_ERROR', 'message': 'A JSON object is required.'}
+        }), 422
     email = body.get('email')
     password = body.get('password')
     if not isinstance(email, str) or not isinstance(password, str) or not email.strip() or not password:

@@ -91,6 +91,7 @@ export default function AvailableSlotPicker({
       <input
         id={`${idPrefix}-date`}
         type="date"
+        min={config ? clinicDateNow(config.timezone) : undefined}
         value={date}
         onChange={(event) => changeDate(event.target.value)}
       />

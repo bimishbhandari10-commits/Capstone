@@ -1,13 +1,14 @@
 import hashlib
 import hmac
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from functools import wraps
 
 from flask import abort, current_app, g, request
 
 from app import db
 from app.models import Session, User
+from app.validation import utc_now_naive
 
 
 SESSION_COOKIE_NAME = 'smartcare_session'
@@ -15,7 +16,7 @@ CSRF_COOKIE_NAME = 'smartcare_csrf'
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return utc_now_naive()
 
 
 def hash_token(token: str) -> str:
@@ -157,7 +158,7 @@ class LoginRateLimiter:
         self._attempts: dict[str, list[datetime]] = {}
 
     def is_limited(self, key: str) -> bool:
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        now = utc_now_naive()
         window = int(current_app.config['LOGIN_RATE_WINDOW_SECONDS'])
         cutoff = now - timedelta(seconds=window)
         attempts = [attempt for attempt in self._attempts.get(key, []) if attempt > cutoff]
@@ -165,7 +166,7 @@ class LoginRateLimiter:
         return len(attempts) >= int(current_app.config['LOGIN_RATE_LIMIT'])
 
     def record_failure(self, key: str) -> None:
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        now = utc_now_naive()
         self._attempts.setdefault(key, []).append(now)
 
     def clear(self, key: str) -> None:

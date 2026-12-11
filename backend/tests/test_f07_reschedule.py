@@ -7,6 +7,7 @@ from app import db
 from app.models import Notification, NotificationStatus, NotificationType
 from app.services.appointment_service import AppointmentError, reschedule_appointment
 from app.services.notification_events import create_reschedule_notification_events
+from app.validation import MAX_SIGNED_INT32, MAX_SIGNED_INT64
 
 
 @pytest.fixture
@@ -23,6 +24,9 @@ def patient_actor():
         (True, 1, 1),
         (1, True, 1),
         (1, 2, True),
+        (MAX_SIGNED_INT64 + 1, 2, 1),
+        (1, MAX_SIGNED_INT64 + 1, 1),
+        (1, 2, MAX_SIGNED_INT32 + 1),
     ],
 )
 def test_reschedule_requires_positive_integer_ids_and_version(

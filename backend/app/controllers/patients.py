@@ -8,26 +8,17 @@ from app.services.auth_service import (
     register_patient,
 )
 from app.services.patient_directory_service import search_patients
+from app.validation import parse_bounded_positive_int
 
 patients_bp = Blueprint('patients', __name__, url_prefix='/api/v1/patients')
-
-
-def parse_positive_int(value: str | None, default: int, maximum: int) -> int:
-    try:
-        parsed = int(value) if value is not None else default
-    except (TypeError, ValueError):
-        return -1
-    if parsed < 1 or parsed > maximum:
-        return -1
-    return parsed
 
 
 @patients_bp.route('', methods=['GET'])
 @require_roles('receptionist')
 def list_patients():
-    page = parse_positive_int(request.args.get('page'), 1, 10000)
-    limit = parse_positive_int(request.args.get('limit'), 20, 100)
-    if page < 1 or limit < 1:
+    page = parse_bounded_positive_int(request.args.get('page'), 1, 10000)
+    limit = parse_bounded_positive_int(request.args.get('limit'), 20, 100)
+    if page is None or limit is None:
         return jsonify({
             'error': {
                 'code': 'VALIDATION_ERROR',
@@ -54,7 +45,13 @@ def list_patients():
 @require_roles('receptionist')
 @require_csrf
 def create_patient():
-    body = request.get_json(silent=True) or {}
+    body = request.get_json(silent=True)
+    if body is None:
+        body = {}
+    if not isinstance(body, dict):
+        return jsonify({
+            'error': {'code': 'VALIDATION_ERROR', 'message': 'A JSON object is required.'}
+        }), 422
     name = body.get('name')
     email = body.get('email')
     password = body.get('password')

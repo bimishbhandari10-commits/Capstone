@@ -1,7 +1,12 @@
 import pytest
 
-from app.services.appointment_service import AppointmentError, validate_idempotency_key
+from app.services.appointment_service import (
+    AppointmentError,
+    book_appointment,
+    validate_idempotency_key,
+)
 from app.services.notification_events import create_booking_notification_events
+from app.validation import MAX_SIGNED_INT64
 from app import db
 from app.models import Notification, NotificationStatus, NotificationType
 
@@ -12,6 +17,15 @@ def test_idempotency_key_requires_a_bounded_safe_value():
         with pytest.raises(AppointmentError) as error:
             validate_idempotency_key(invalid_key)
         assert error.value.code == 'VALIDATION_ERROR'
+
+
+def test_booking_rejects_out_of_range_slot_ids_before_database_access():
+    from types import SimpleNamespace
+
+    actor = SimpleNamespace(role=SimpleNamespace(role_name='patient'))
+    with pytest.raises(AppointmentError) as error:
+        book_appointment(MAX_SIGNED_INT64 + 1, None, actor, 'f05-request-123')
+    assert error.value.code == 'VALIDATION_ERROR'
 
 
 def test_booking_notifications_deliver_confirmation_and_schedule_eligible_reminder(client):

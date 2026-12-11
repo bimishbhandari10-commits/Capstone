@@ -4,10 +4,22 @@
 - Last verified phase: F07
 - Next phase: F08 (PENDING; wait for explicit selection)
 - Prioritized follow-up: role-based dashboard UI refresh (DONE; feature phase remains F07; do not start F08)
+- Prioritized follow-up: core validation hardening (DONE; non-phase work; F08 remains pending)
 - Baseline: F01 Railway migration, 12 application tables and seed remain intact
 - Accepted demo decisions: Asia/Kathmandu timezone; Monday-Friday, 09:00-17:00; 30-minute slots; secure env password only; no demo password committed
 - Environment: `backend/.env` remains at its existing location; Railway MySQL only
-- Current blocker: none. User requested UI-only work; do not advance to F08 or another feature phase. This refresh changes no API, schema or database data. Railway integration writes require the explicit `SMARTCARE_RAILWAY_TEST_WRITES=YES` opt-in and use synthetic records with targeted cleanup. No local or alternate database is used. The existing localhost:5000 service remains untouched
+- Current blocker: none. Do not advance to F08 without explicit selection. Validation follow-up changed no schema or database data. Railway integration writes require the explicit `SMARTCARE_RAILWAY_TEST_WRITES=YES` opt-in and use synthetic records with targeted cleanup. No local or alternate database is used. The existing localhost:5000 service remains untouched
+- Validation follow-up changes:
+  - Added shared numeric, strict ISO-date, bounded date-range and UTC-naive/future-time helpers in `backend/app/validation.py`
+  - Reused the helpers across appointment and slot controllers/services, schedule policy, auth clock and notification scheduling; guarded non-object JSON in auth and assisted patient creation
+  - Added clinic-timezone-aware minimum dates to booking/rescheduling and schedule creation inputs; server-side future-slot validation remains authoritative
+- Validation follow-up evidence:
+  - `backend\venv\Scripts\python.exe -m pytest backend\tests -q`: 79 passed, 12 opt-in Railway tests skipped
+  - `backend\venv\Scripts\python.exe -m compileall -q backend\app backend\tests`: passed
+  - `npm --prefix frontend run lint` and `npm --prefix frontend run build`: passed
+  - `git diff --check`: passed
+  - Mocked-API Playwright verified booking and schedule date minimums equal the clinic-local current date and past-date selection sets `rangeUnderflow`; no database writes
+  - Resume action: wait for explicit direction before F08
 - F02 changes:
   - Flask auth routes and patient registration service
   - Opaque hashed DB-backed sessions, secure cookies, CSRF and login throttling

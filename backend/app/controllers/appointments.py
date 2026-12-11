@@ -1,10 +1,15 @@
-from datetime import date
-
 from flask import Blueprint, jsonify, request
 
 from app import db
 from app.models import AppointmentStatus
 from app.security import get_current_user, require_csrf, require_roles
+from app.validation import (
+    MAX_SIGNED_INT32,
+    is_positive_int,
+    parse_bounded_positive_int,
+    parse_iso_date,
+    parse_positive_int,
+)
 from app.services.appointment_service import (
     AppointmentError,
     appointment_payload,
@@ -20,32 +25,6 @@ from app.services.appointment_service import (
 appointments_bp = Blueprint('appointments', __name__, url_prefix='/api/v1/appointments')
 BOOKING_ROLES = ('patient', 'receptionist')
 READ_ROLES = ('patient', 'receptionist', 'doctor')
-
-
-def _positive_id(value):
-    if isinstance(value, bool) or not isinstance(value, (int, str)):
-        return None
-    if isinstance(value, str) and not value.isdecimal():
-        return None
-    parsed = int(value)
-    return parsed if parsed > 0 else None
-
-
-def _date_value(value):
-    if not isinstance(value, str):
-        return None
-    try:
-        parsed = date.fromisoformat(value)
-    except ValueError:
-        return None
-    return parsed if parsed.isoformat() == value else None
-
-
-def _bounded_int(value, default: int, maximum: int):
-    if value is None:
-        return default
-    parsed = _positive_id(value)
-    return parsed if parsed is not None and parsed <= maximum else None
 
 
 def _appointment_error(error: AppointmentError):
@@ -75,7 +54,7 @@ def post_appointment():
             }
         }), 422
 
-    slot_id = _positive_id(body.get('slot_id'))
+    slot_id = parse_positive_int(body.get('slot_id'))
     if slot_id is None:
         return jsonify({
             'error': {'code': 'VALIDATION_ERROR', 'message': 'slot_id must be a positive integer.'}
@@ -88,7 +67,7 @@ def post_appointment():
             'error': {'code': 'FORBIDDEN', 'message': 'Patients may only book for themselves.'}
         }), 403
     if actor.role.role_name == 'receptionist':
-        patient_id = _positive_id(body.get('patient_id'))
+        patient_id = parse_positive_int(body.get('patient_id'))
         if patient_id is None:
             return jsonify({
                 'error': {
@@ -115,11 +94,11 @@ def post_appointment():
 @require_roles(*READ_ROLES)
 def get_appointments():
     raw_patient_id = request.args.get('patient_id')
-    patient_id = _positive_id(raw_patient_id) if raw_patient_id is not None else None
-    start_date = _date_value(request.args.get('start_date')) if 'start_date' in request.args else None
-    end_date = _date_value(request.args.get('end_date')) if 'end_date' in request.args else None
-    page = _bounded_int(request.args.get('page'), 1, 100000)
-    limit = _bounded_int(request.args.get('limit'), 20, 100)
+    patient_id = parse_positive_int(raw_patient_id) if raw_patient_id is not None else None
+    start_date = parse_iso_date(request.args.get('start_date')) if 'start_date' in request.args else None
+    end_date = parse_iso_date(request.args.get('end_date')) if 'end_date' in request.args else None
+    page = parse_bounded_positive_int(request.args.get('page'), 1, 100000)
+    limit = parse_bounded_positive_int(request.args.get('limit'), 20, 100)
     raw_status = request.args.get('status')
 
     if (
@@ -194,11 +173,7 @@ def post_appointment_cancellation(appointment_id: int):
         }), 422
 
     expected_version = body.get('expected_version')
-    if (
-        isinstance(expected_version, bool)
-        or not isinstance(expected_version, int)
-        or expected_version < 1
-    ):
+    if not is_positive_int(expected_version, MAX_SIGNED_INT32):
         return jsonify({
             'error': {
                 'code': 'VALIDATION_ERROR',
@@ -238,12 +213,8 @@ def post_appointment_reschedule(appointment_id: int):
     new_slot_id = body.get('new_slot_id')
     expected_version = body.get('expected_version')
     if (
-        isinstance(new_slot_id, bool)
-        or not isinstance(new_slot_id, int)
-        or new_slot_id < 1
-        or isinstance(expected_version, bool)
-        or not isinstance(expected_version, int)
-        or expected_version < 1
+        not is_positive_int(new_slot_id)
+        or not is_positive_int(expected_version, MAX_SIGNED_INT32)
     ):
         return jsonify({
             'error': {

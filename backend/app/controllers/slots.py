@@ -1,9 +1,12 @@
-from datetime import date
-
 from flask import Blueprint, jsonify, request
 
 from app import db
 from app.security import get_current_user, require_csrf, require_roles
+from app.validation import (
+    is_valid_date_range,
+    parse_iso_date,
+    parse_positive_int,
+)
 from app.services.schedule_service import (
     ScheduleError,
     create_slot,
@@ -16,25 +19,6 @@ from app.services.schedule_service import (
 slots_bp = Blueprint('slots', __name__, url_prefix='/api/v1/slots')
 SCHEDULE_ROLES = ('patient', 'receptionist', 'doctor', 'administrator')
 MANAGE_ROLES = ('doctor', 'administrator')
-
-
-def _positive_id(value):
-    if isinstance(value, bool) or not isinstance(value, (int, str)):
-        return None
-    if isinstance(value, str) and not value.isdecimal():
-        return None
-    parsed = int(value)
-    return parsed if parsed > 0 else None
-
-
-def _date_value(value):
-    if not isinstance(value, str):
-        return None
-    try:
-        parsed = date.fromisoformat(value)
-    except ValueError:
-        return None
-    return parsed if parsed.isoformat() == value else None
 
 
 def _slot_body():
@@ -54,7 +38,7 @@ def _slot_body():
         }), 422
     doctor_id = None
     if 'doctor_id' in body:
-        doctor_id = _positive_id(body.get('doctor_id'))
+        doctor_id = parse_positive_int(body.get('doctor_id'))
         if doctor_id is None:
             return None, jsonify({
                 'error': {'code': 'VALIDATION_ERROR', 'message': 'doctor_id must be a positive integer.'}
@@ -85,9 +69,9 @@ def _schedule_error(error):
 @require_roles(*SCHEDULE_ROLES)
 def get_slots():
     raw_doctor_id = request.args.get('doctor_id')
-    doctor_id = _positive_id(raw_doctor_id)
-    start_date = _date_value(request.args.get('start_date'))
-    end_date = _date_value(request.args.get('end_date'))
+    doctor_id = parse_positive_int(raw_doctor_id)
+    start_date = parse_iso_date(request.args.get('start_date'))
+    end_date = parse_iso_date(request.args.get('end_date'))
     actor = get_current_user()
     if (
         (raw_doctor_id is not None and doctor_id is None)
@@ -101,8 +85,7 @@ def get_slots():
                 'message': 'A valid doctor_id (except for doctors), start_date and end_date are required.',
             }
         }), 422
-    span_days = (end_date - start_date).days
-    if span_days < 0 or span_days > 30:
+    if not is_valid_date_range(start_date, end_date, max_days=31):
         return jsonify({
             'error': {
                 'code': 'VALIDATION_ERROR',

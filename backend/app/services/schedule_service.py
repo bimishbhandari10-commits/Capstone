@@ -1,4 +1,4 @@
-from datetime import datetime, time, timedelta, timezone
+from datetime import datetime, time, timedelta
 
 from flask import current_app
 from sqlalchemy import select
@@ -11,6 +11,13 @@ from app.schedule_policy import (
     WEEKDAY_NAMES,
     load_schedule_policy,
     validate_slot_window,
+)
+from app.validation import (
+    as_utc_naive,
+    is_future_timestamp,
+    is_positive_int,
+    is_valid_date_range,
+    utc_now_naive,
 )
 
 
@@ -53,11 +60,17 @@ def _active_doctor(doctor_id: int) -> Doctor | None:
 
 
 def list_slots(doctor_id: int | None, start_date, end_date, actor: User):
+    if not is_valid_date_range(start_date, end_date, max_days=31):
+        raise ScheduleError(
+            'Date range must be ordered and no longer than 31 days.',
+            'VALIDATION_ERROR',
+            422,
+        )
     policy = load_schedule_policy(current_app.config)
     start_bound = datetime.combine(start_date, time.min, tzinfo=policy.timezone)
     end_bound = datetime.combine(end_date + timedelta(days=1), time.min, tzinfo=policy.timezone)
-    start_utc = start_bound.astimezone(timezone.utc).replace(tzinfo=None)
-    end_utc = end_bound.astimezone(timezone.utc).replace(tzinfo=None)
+    start_utc = as_utc_naive(start_bound)
+    end_utc = as_utc_naive(end_bound)
 
     if actor.role.role_name == 'doctor':
         if actor.doctor is None:
@@ -82,7 +95,7 @@ def list_slots(doctor_id: int | None, start_date, end_date, actor: User):
         )
     )
     booking_user = actor.role.role_name in {'patient', 'receptionist'}
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    now = utc_now_naive()
     if booking_user:
         query = query.filter(Slot.start_at > now, Reservation.slot_id.is_(None))
 
@@ -93,17 +106,19 @@ def list_slots(doctor_id: int | None, start_date, end_date, actor: User):
             'doctorId': slot.doctor_id,
             'startAt': _utc_iso(slot.start_at),
             'endAt': _utc_iso(slot.end_at),
-            'available': slot.start_at > now and reserved_slot_id is None,
+            'available': is_future_timestamp(slot.start_at, now) and reserved_slot_id is None,
         }
         for slot, reserved_slot_id in slots
     ]
 
 
 def _utc_iso(value: datetime) -> str:
-    return value.replace(tzinfo=timezone.utc).isoformat().replace('+00:00', 'Z')
+    return as_utc_naive(value).isoformat() + 'Z'
 
 
 def _resolve_doctor_id(doctor_id, actor: User, *, required_for_admin=True):
+    if doctor_id is not None and not is_positive_int(doctor_id):
+        raise ScheduleError('doctor_id must be a positive integer.', 'VALIDATION_ERROR', 422)
     if actor.role.role_name == 'doctor':
         if actor.doctor is None:
             raise ScheduleError('Doctor profile not found.', 'NOT_FOUND', 404)
@@ -146,11 +161,7 @@ def _ensure_no_overlap(doctor_id: int, start_at: datetime, end_at: datetime, exc
 
 
 def _ensure_future_slot(slot: Slot):
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
-    start_at = slot.start_at
-    if start_at.tzinfo is not None:
-        start_at = start_at.astimezone(timezone.utc).replace(tzinfo=None)
-    if start_at <= now:
+    if not is_future_timestamp(slot.start_at):
         raise ScheduleError('Past schedule slots cannot be changed.', 'SLOT_UNAVAILABLE', 409)
 
 
@@ -202,6 +213,8 @@ def _has_appointment(slot_id: int) -> bool:
 
 
 def update_slot(slot_id: int, start_at, end_at, actor: User):
+    if not is_positive_int(slot_id):
+        raise ScheduleError('slot_id must be a positive integer.', 'VALIDATION_ERROR', 422)
     existing = db.session.get(Slot, slot_id)
     if existing is None:
         raise ScheduleError('Slot not found.', 'NOT_FOUND', 404)
@@ -234,6 +247,8 @@ def update_slot(slot_id: int, start_at, end_at, actor: User):
 
 
 def delete_slot(slot_id: int, actor: User):
+    if not is_positive_int(slot_id):
+        raise ScheduleError('slot_id must be a positive integer.', 'VALIDATION_ERROR', 422)
     existing = db.session.get(Slot, slot_id)
     if existing is None:
         raise ScheduleError('Slot not found.', 'NOT_FOUND', 404)

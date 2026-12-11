@@ -1,6 +1,8 @@
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta, timezone
+from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from app.validation import as_utc_naive, is_future_timestamp
 
 
 WEEKDAY_NAMES = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
@@ -115,13 +117,10 @@ def validate_slot_window(start_value, end_value, policy: SchedulePolicy, now=Non
             'Slot must align with the configured duration and fit within clinic hours.'
         )
 
-    current_time = now or datetime.now(timezone.utc)
-    if current_time.tzinfo is None:
-        current_time = current_time.replace(tzinfo=timezone.utc)
-    if start <= current_time:
+    if not is_future_timestamp(start, now):
         raise SlotValidationError('Slots must start in the future.')
 
     return (
-        start.astimezone(timezone.utc).replace(tzinfo=None),
-        end.astimezone(timezone.utc).replace(tzinfo=None),
+        as_utc_naive(start),
+        as_utc_naive(end),
     )

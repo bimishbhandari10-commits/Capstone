@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta
 
 from flask import current_app
 from sqlalchemy import func, select, update
@@ -23,6 +23,14 @@ from app.models import (
 )
 from app.schedule_policy import load_schedule_policy
 from app.security import hash_token
+from app.validation import (
+    MAX_SIGNED_INT32,
+    as_utc_naive,
+    is_future_timestamp,
+    is_positive_int,
+    is_valid_date_range,
+    utc_now_naive,
+)
 from app.services.notification_events import (
     create_booking_notification_events,
     create_reschedule_notification_events,
@@ -103,7 +111,7 @@ def book_appointment(
     role_name = actor.role.role_name
     if role_name not in _BOOKING_ROLES:
         raise AppointmentError('You may not book appointments.', 'FORBIDDEN', 403)
-    if isinstance(slot_id, bool) or not isinstance(slot_id, int) or slot_id < 1:
+    if not is_positive_int(slot_id):
         raise AppointmentError('slot_id must be a positive integer.', 'VALIDATION_ERROR', 422)
 
     if role_name == 'patient':
@@ -116,7 +124,7 @@ def book_appointment(
             raise AppointmentError('Patient profile not found.', 'NOT_FOUND', 404)
         patient_id = patient.patient_id
     else:
-        if isinstance(requested_patient_id, bool) or not isinstance(requested_patient_id, int) or requested_patient_id < 1:
+        if not is_positive_int(requested_patient_id):
             raise AppointmentError(
                 'A valid patient_id is required for receptionist booking.',
                 'VALIDATION_ERROR',
@@ -189,11 +197,8 @@ def book_appointment(
         ).scalar_one_or_none()
         if slot is None:
             raise AppointmentError('Schedule slot not found.', 'NOT_FOUND', 404)
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
-        normalized_start = slot.start_at
-        if normalized_start.tzinfo is not None:
-            normalized_start = normalized_start.astimezone(timezone.utc).replace(tzinfo=None)
-        if normalized_start <= now:
+        now = utc_now_naive()
+        if not is_future_timestamp(slot.start_at, now):
             raise AppointmentError('This schedule slot is no longer available.', 'SLOT_UNAVAILABLE', 409)
 
         reservation = db.session.execute(
@@ -259,9 +264,9 @@ def cancel_appointment(
     role_name = actor.role.role_name
     if role_name not in _BOOKING_ROLES:
         raise AppointmentError('You may not cancel appointments.', 'FORBIDDEN', 403)
-    if isinstance(appointment_id, bool) or not isinstance(appointment_id, int) or appointment_id < 1:
+    if not is_positive_int(appointment_id):
         raise AppointmentError('appointment_id must be a positive integer.', 'VALIDATION_ERROR', 422)
-    if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+    if not is_positive_int(expected_version, MAX_SIGNED_INT32):
         raise AppointmentError('expected_version must be a positive integer.', 'VALIDATION_ERROR', 422)
     if reason is not None:
         if not isinstance(reason, str) or len(reason) > 500:
@@ -335,11 +340,8 @@ def cancel_appointment(
                 409,
             )
 
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
-        slot_start = slot.start_at
-        if slot_start.tzinfo is not None:
-            slot_start = slot_start.astimezone(timezone.utc).replace(tzinfo=None)
-        if slot_start <= now:
+        now = utc_now_naive()
+        if not is_future_timestamp(slot.start_at, now):
             raise AppointmentError(
                 'Only future appointments can be cancelled.',
                 'APPOINTMENT_CONFLICT',
@@ -403,11 +405,11 @@ def reschedule_appointment(
     role_name = actor.role.role_name
     if role_name not in _BOOKING_ROLES:
         raise AppointmentError('You may not reschedule appointments.', 'FORBIDDEN', 403)
-    if isinstance(appointment_id, bool) or not isinstance(appointment_id, int) or appointment_id < 1:
+    if not is_positive_int(appointment_id):
         raise AppointmentError('appointment_id must be a positive integer.', 'VALIDATION_ERROR', 422)
-    if isinstance(new_slot_id, bool) or not isinstance(new_slot_id, int) or new_slot_id < 1:
+    if not is_positive_int(new_slot_id):
         raise AppointmentError('new_slot_id must be a positive integer.', 'VALIDATION_ERROR', 422)
-    if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version < 1:
+    if not is_positive_int(expected_version, MAX_SIGNED_INT32):
         raise AppointmentError('expected_version must be a positive integer.', 'VALIDATION_ERROR', 422)
 
     patient_id = None
@@ -502,20 +504,14 @@ def reschedule_appointment(
                 409,
             )
 
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
-        old_start = old_slot.start_at
-        if old_start.tzinfo is not None:
-            old_start = old_start.astimezone(timezone.utc).replace(tzinfo=None)
-        new_start = new_slot.start_at
-        if new_start.tzinfo is not None:
-            new_start = new_start.astimezone(timezone.utc).replace(tzinfo=None)
-        if old_start <= now:
+        now = utc_now_naive()
+        if not is_future_timestamp(old_slot.start_at, now):
             raise AppointmentError(
                 'Past appointments cannot be rescheduled.',
                 'APPOINTMENT_CONFLICT',
                 409,
             )
-        if new_start <= now:
+        if not is_future_timestamp(new_slot.start_at, now):
             raise AppointmentError(
                 'The selected schedule slot is no longer available.',
                 'SLOT_UNAVAILABLE',
@@ -624,20 +620,26 @@ def _appointment_query(actor: User, patient_id: int | None = None):
 def _date_bounds(start_date: date | None, end_date: date | None):
     if start_date is None and end_date is None:
         return None, None
-    if start_date is None or end_date is None or end_date < start_date:
+    if (
+        start_date is None
+        or end_date is None
+        or type(start_date) is not date
+        or type(end_date) is not date
+        or end_date < start_date
+    ):
         raise AppointmentError(
             'start_date and end_date must be supplied as an ordered pair.',
             'VALIDATION_ERROR',
             422,
         )
-    if (end_date - start_date).days > 365:
+    if not is_valid_date_range(start_date, end_date, max_days=366):
         raise AppointmentError('Date range cannot exceed 366 days.', 'VALIDATION_ERROR', 422)
     policy = load_schedule_policy(current_app.config)
     start_bound = datetime.combine(start_date, time.min, tzinfo=policy.timezone)
     end_bound = datetime.combine(end_date + timedelta(days=1), time.min, tzinfo=policy.timezone)
     return (
-        start_bound.astimezone(timezone.utc).replace(tzinfo=None),
-        end_bound.astimezone(timezone.utc).replace(tzinfo=None),
+        as_utc_naive(start_bound),
+        as_utc_naive(end_bound),
     )
 
 
@@ -651,8 +653,12 @@ def list_appointments(
     page: int = 1,
     limit: int = 20,
 ) -> tuple[list[Appointment], int]:
-    if page < 1 or limit < 1 or limit > 100:
+    if not is_positive_int(page, 100000) or not is_positive_int(limit, 100):
         raise AppointmentError('page and limit must be within their allowed ranges.', 'VALIDATION_ERROR', 422)
+    if patient_id is not None and not is_positive_int(patient_id):
+        raise AppointmentError('patient_id must be a positive integer.', 'VALIDATION_ERROR', 422)
+    if status is not None and not isinstance(status, AppointmentStatus):
+        raise AppointmentError('Invalid appointment status.', 'VALIDATION_ERROR', 422)
     if patient_id is not None and actor.role.role_name != 'receptionist':
         raise AppointmentError('Only receptionists may filter by patient.', 'FORBIDDEN', 403)
 
@@ -677,7 +683,7 @@ def list_appointments(
 
 
 def get_appointment(appointment_id: int, actor: User) -> Appointment:
-    if isinstance(appointment_id, bool) or not isinstance(appointment_id, int) or appointment_id < 1:
+    if not is_positive_int(appointment_id):
         raise AppointmentError('appointment_id must be a positive integer.', 'VALIDATION_ERROR', 422)
     appointment = db.session.execute(
         _appointment_query(actor)
@@ -712,6 +718,4 @@ def appointment_payload(appointment: Appointment, actor: User) -> dict:
 
 
 def _utc_iso(value: datetime) -> str:
-    if value.tzinfo is not None:
-        value = value.astimezone(timezone.utc).replace(tzinfo=None)
-    return value.isoformat() + 'Z'
+    return as_utc_naive(value).isoformat() + 'Z'

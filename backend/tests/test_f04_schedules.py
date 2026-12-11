@@ -71,6 +71,12 @@ def test_valid_slot_is_converted_from_clinic_offset_to_utc(schedule_policy):
             datetime(2030, 1, 7, 3, 15, tzinfo=timezone.utc),
             'start in the future',
         ),
+        (
+            '2030-01-07T09:00:00+05:45',
+            '2030-01-07T09:30:00+05:45',
+            datetime(2030, 1, 7, 3, 16, tzinfo=timezone.utc),
+            'start in the future',
+        ),
     ],
 )
 def test_slot_policy_rejects_invalid_time_windows(

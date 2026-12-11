@@ -1,13 +1,13 @@
-from app.controllers.patients import parse_positive_int
 from app.security import normalize_email, validate_registration
+from app.validation import parse_bounded_positive_int
 
 
 def test_patient_pagination_parser_accepts_bounded_values():
-    assert parse_positive_int('1', 1, 100) == 1
-    assert parse_positive_int('100', 1, 100) == 100
-    assert parse_positive_int('101', 1, 100) == -1
-    assert parse_positive_int('abc', 1, 100) == -1
-    assert parse_positive_int('0', 1, 100) == -1
+    assert parse_bounded_positive_int('1', 1, 100) == 1
+    assert parse_bounded_positive_int('100', 1, 100) == 100
+    assert parse_bounded_positive_int('101', 1, 100) is None
+    assert parse_bounded_positive_int('abc', 1, 100) is None
+    assert parse_bounded_positive_int('0', 1, 100) is None
 
 
 def test_assisted_registration_uses_normalized_email_validation():
