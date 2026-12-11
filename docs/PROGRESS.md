@@ -3,11 +3,11 @@
 - Current phase: F07 (DONE)
 - Last verified phase: F07
 - Next phase: F08 (PENDING; wait for explicit selection)
-- Prioritized follow-up: shared role dashboards (IN_PROGRESS; user-approved priority; existing APIs only)
+- Prioritized follow-up: role-based dashboard UI refresh (DONE; feature phase remains F07; do not start F08)
 - Baseline: F01 Railway migration, 12 application tables and seed remain intact
 - Accepted demo decisions: Asia/Kathmandu timezone; Monday-Friday, 09:00-17:00; 30-minute slots; secure env password only; no demo password committed
 - Environment: `backend/.env` remains at its existing location; Railway MySQL only
-- Current blocker: none for F07. Shared-dashboard browser smoke remains NOT_RUN as a separate user-prioritized follow-up. Railway integration writes require the explicit `SMARTCARE_RAILWAY_TEST_WRITES=YES` opt-in and use synthetic records with targeted cleanup. No local or alternate database is used. The existing localhost:5000 service remains untouched
+- Current blocker: none. User requested UI-only work; do not advance to F08 or another feature phase. This refresh changes no API, schema or database data. Railway integration writes require the explicit `SMARTCARE_RAILWAY_TEST_WRITES=YES` opt-in and use synthetic records with targeted cleanup. No local or alternate database is used. The existing localhost:5000 service remains untouched
 - F02 changes:
   - Flask auth routes and patient registration service
   - Opaque hashed DB-backed sessions, secure cookies, CSRF and login throttling
@@ -38,9 +38,10 @@
   - Patient/reception rescheduling endpoint with sorted doctor/slot locks, expected-version checks, atomic reservation replacement, reminder replacement and audit
   - Accessible rescheduling dialog with shared slot picker, current/new times, conflict refresh and explicit errors
   - Focused unit, guarded Railway MySQL, and mocked-API browser coverage passed
-- User-prioritized dashboard follow-up (IN_PROGRESS):
+- User-prioritized dashboard follow-up (DONE):
   - Shared metric, panel, appointment-preview and quick-action components for all four roles
   - Live appointment data for patients, receptionists and doctors; active-doctor and clinic-schedule data for administrators
+  - Staff/admin role-specific icon sidebar and independent desktop content scrolling; responsive mobile drawer; simplified patient navigation
   - Queue monitoring and operational reports remain deferred to their planned phases
 - Latest evidence:
   - `python -m pytest backend/tests -q`: 18 passed
@@ -107,7 +108,11 @@
   - `npm --prefix frontend run build`: passed
   - `git diff --check`: passed
   - Playwright with isolated mocked APIs verified patient and receptionist reschedule success; patient stale-version 409 displayed the conflict and refreshed the latest appointment time
-- Resume action: F07 is complete. Wait for explicit selection before starting F08. The separately prioritized dashboard browser smoke remains outstanding. Use only Railway for database-backed tests
+  - `npm --prefix frontend run lint`: passed with no warnings
+  - `npm --prefix frontend run build`: passed
+  - `git diff --check`: passed
+  - Playwright with isolated mocked APIs verified all four role dashboards, role-specific sidebar links, existing staff schedule/patient/appointment routes, desktop inner scrolling, mobile drawer open/Escape/navigation/focus, and no horizontal overflow on long receptionist or patient mobile views; no database writes
+- Resume action: UI-only refresh is complete. Do not start F08 or another feature phase unless explicitly requested. Use only Railway for database-backed tests
 
 | Phase | Status | Evidence |
 | --- | --- | --- |

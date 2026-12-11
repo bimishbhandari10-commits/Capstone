@@ -1,5 +1,9 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
+import InterfaceIcon from './InterfaceIcon'
+import StaffPortalLayout from './StaffPortalLayout'
+
+const staffRoles = new Set(['administrator', 'doctor', 'receptionist'])
 
 export default function Layout() {
   const { user, logout } = useAuth()
@@ -8,6 +12,10 @@ export default function Layout() {
   async function handleLogout() {
     await logout()
     navigate('/login', { replace: true })
+  }
+
+  if (user && staffRoles.has(user.role)) {
+    return <StaffPortalLayout user={user} onLogout={handleLogout} />
   }
 
   return (
@@ -26,8 +34,18 @@ export default function Layout() {
             </>
           ) : (
             <>
-              <NavLink to={`/${user.role}`}>Dashboard</NavLink>
-              <button type="button" onClick={handleLogout}>Log out</button>
+              <NavLink end to="/patient">
+                <InterfaceIcon className="interface-icon" name="dashboard" />
+                <span>Dashboard</span>
+              </NavLink>
+              <NavLink to="/patient/appointments">
+                <InterfaceIcon className="interface-icon" name="appointments" />
+                <span>Appointments</span>
+              </NavLink>
+              <button type="button" onClick={handleLogout}>
+                <InterfaceIcon className="interface-icon" name="logout" />
+                <span>Log out</span>
+              </button>
             </>
           )}
         </nav>

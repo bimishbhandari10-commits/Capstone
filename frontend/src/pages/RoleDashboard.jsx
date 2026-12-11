@@ -6,6 +6,7 @@ import {
   DashboardPanel,
   DashboardStatCard,
 } from '../components/dashboard/DashboardWidgets'
+import InterfaceIcon from '../components/layout/InterfaceIcon'
 import { getAppointments } from '../services/appointmentApi'
 import { getDoctors } from '../services/directoryApi'
 import {
@@ -25,6 +26,7 @@ const roleContent = {
         to: '/patient/appointments',
         title: 'Book an appointment',
         description: 'Choose a doctor and an available time.',
+        icon: 'appointments',
       },
     ],
   },
@@ -38,11 +40,13 @@ const roleContent = {
         to: '/receptionist/appointments',
         title: 'Manage appointments',
         description: 'Book for a patient and review appointment details.',
+        icon: 'appointments',
       },
       {
         to: '/receptionist/patients',
         title: 'Manage patients',
         description: 'Find patient records or register a patient.',
+        icon: 'patients',
       },
     ],
   },
@@ -56,11 +60,13 @@ const roleContent = {
         to: '/doctor/appointments',
         title: 'My appointments',
         description: 'Review appointments assigned to you.',
+        icon: 'appointments',
       },
       {
         to: '/doctor/schedule',
         title: 'Manage my schedule',
         description: 'Publish and update your available appointment times.',
+        icon: 'schedule',
       },
     ],
   },
@@ -72,6 +78,7 @@ const roleContent = {
         to: '/administrator/schedules',
         title: 'Manage schedules',
         description: 'Review and update active doctor schedules.',
+        icon: 'schedule',
       },
     ],
   },
@@ -190,12 +197,14 @@ export default function RoleDashboard() {
         <>
           <div className="dashboard-overview-grid">
             <DashboardStatCard
+              icon={role === 'administrator' ? 'patients' : 'appointments'}
               label={statLabel}
               value={statValue}
               detail={statDetail}
             />
             {role === 'administrator' && (
               <DashboardStatCard
+                icon="schedule"
                 label="Appointment schedule"
                 value={`${data.schedule.openTime}-${data.schedule.closeTime}`}
                 detail={`${data.schedule.operatingDayNames.join(', ')} | ${data.schedule.slotDurationMinutes}-minute slots | ${data.schedule.timezone}`}
@@ -205,7 +214,7 @@ export default function RoleDashboard() {
 
           <div className="dashboard-content-grid">
             {role === 'administrator' ? (
-              <DashboardPanel title="Clinic schedule">
+              <DashboardPanel icon="schedule" title="Clinic schedule">
                 <p>
                   Appointments run {data.schedule.openTime} to {data.schedule.closeTime}
                   {' '}on {data.schedule.operatingDayNames.join(', ')}.
@@ -216,7 +225,7 @@ export default function RoleDashboard() {
                 </p>
               </DashboardPanel>
             ) : (
-              <DashboardPanel title={content.appointmentTitle}>
+              <DashboardPanel icon="appointments" title={content.appointmentTitle}>
                 <AppointmentList
                   appointments={data.appointments}
                   emptyMessage={content.emptyMessage}
@@ -226,7 +235,7 @@ export default function RoleDashboard() {
               </DashboardPanel>
             )}
 
-            <DashboardPanel title="Quick actions">
+            <DashboardPanel icon="dashboard" title="Quick actions">
               <div className="dashboard-action-list">
                 {content.actions.map((action) => (
                   <Link
@@ -234,7 +243,10 @@ export default function RoleDashboard() {
                     key={action.to}
                     to={action.to}
                   >
-                    <span>{action.title}</span>
+                    <span className="dashboard-action-heading">
+                      <InterfaceIcon className="interface-icon" name={action.icon} />
+                      <span>{action.title}</span>
+                    </span>
                     <span>{action.description}</span>
                   </Link>
                 ))}

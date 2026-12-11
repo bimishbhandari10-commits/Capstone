@@ -1,19 +1,28 @@
 import { formatClinicDateTime } from '../../services/scheduleApi'
+import InterfaceIcon from '../layout/InterfaceIcon'
 
-export function DashboardStatCard({ label, value, detail }) {
+export function DashboardStatCard({ label, value, detail, icon }) {
   return (
     <article className="dashboard-stat-card">
-      <h3>{label}</h3>
+      <div className="dashboard-stat-heading">
+        <h3>{label}</h3>
+        <span className="dashboard-icon-badge">
+          <InterfaceIcon className="interface-icon" name={icon} />
+        </span>
+      </div>
       <p className="dashboard-stat-value">{value}</p>
       <p className="dashboard-stat-detail">{detail}</p>
     </article>
   )
 }
 
-export function DashboardPanel({ title, children }) {
+export function DashboardPanel({ title, icon, children }) {
   return (
     <section className="dashboard-panel" aria-label={title}>
-      <h3>{title}</h3>
+      <div className="dashboard-panel-heading">
+        <InterfaceIcon className="interface-icon" name={icon} />
+        <h3>{title}</h3>
+      </div>
       {children}
     </section>
   )
@@ -36,9 +45,14 @@ export function AppointmentList({ appointments, emptyMessage, role, timezone }) 
 
         return (
           <li className="dashboard-appointment-item" key={appointment.appointmentId}>
-            <div>
-              <p className="dashboard-appointment-name">{counterpartName}</p>
-              <p className="dashboard-appointment-detail">{counterpartDetail}</p>
+            <div className="dashboard-appointment-person">
+              <span className="dashboard-appointment-icon">
+                <InterfaceIcon className="interface-icon" name="appointments" />
+              </span>
+              <div>
+                <p className="dashboard-appointment-name">{counterpartName}</p>
+                <p className="dashboard-appointment-detail">{counterpartDetail}</p>
+              </div>
             </div>
             <div className="dashboard-appointment-time">
               <time dateTime={appointment.startAt}>
