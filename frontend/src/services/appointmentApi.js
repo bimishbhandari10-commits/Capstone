@@ -22,6 +22,20 @@ export async function rescheduleAppointment(appointmentId, newSlotId, expectedVe
   return data.data.appointment
 }
 
+export async function checkInAppointment(appointmentId, expectedVersion) {
+  const { data } = await api.post(`/appointments/${appointmentId}/check-in`, {
+    expected_version: expectedVersion,
+  })
+  return data.data
+}
+
+export async function createWalkIn(payload, idempotencyKey) {
+  const { data } = await api.post('/walk-ins', payload, {
+    headers: { 'Idempotency-Key': idempotencyKey },
+  })
+  return data.data
+}
+
 export async function getAppointments({ startDate, endDate, status, patientId, page = 1, limit = 20 } = {}) {
   const params = { page, limit }
   if (startDate) params.start_date = startDate

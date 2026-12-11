@@ -20,6 +20,10 @@ from app.services.appointment_service import (
     reschedule_appointment,
     validate_idempotency_key,
 )
+from app.services.arrival_service import (
+    ArrivalError,
+    check_in_appointment,
+)
 
 
 appointments_bp = Blueprint('appointments', __name__, url_prefix='/api/v1/appointments')
@@ -28,6 +32,16 @@ READ_ROLES = ('patient', 'receptionist', 'doctor')
 
 
 def _appointment_error(error: AppointmentError):
+    db.session.rollback()
+    return jsonify({
+        'error': {
+            'code': error.code,
+            'message': str(error),
+        }
+    }), error.status
+
+
+def _arrival_error(error: ArrivalError):
     db.session.rollback()
     return jsonify({
         'error': {
@@ -236,4 +250,45 @@ def post_appointment_reschedule(appointment_id: int):
 
     return jsonify({
         'data': {'appointment': appointment_payload(appointment, actor)}
+    })
+
+
+@appointments_bp.route('/<int:appointment_id>/check-in', methods=['POST'])
+@require_roles('receptionist')
+@require_csrf
+def post_appointment_check_in(appointment_id: int):
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or set(body) != {'expected_version'}:
+        return jsonify({
+            'error': {
+                'code': 'VALIDATION_ERROR',
+                'message': 'A JSON object with expected_version is required.',
+            }
+        }), 422
+
+    expected_version = body.get('expected_version')
+    if not is_positive_int(expected_version, MAX_SIGNED_INT32):
+        return jsonify({
+            'error': {
+                'code': 'VALIDATION_ERROR',
+                'message': 'expected_version must be a positive integer.',
+            }
+        }), 422
+
+    actor = get_current_user()
+    try:
+        appointment, queue, replayed = check_in_appointment(
+            appointment_id,
+            expected_version,
+            actor,
+        )
+    except ArrivalError as error:
+        return _arrival_error(error)
+
+    return jsonify({
+        'data': {
+            'appointment': appointment_payload(appointment, actor),
+            'queue': queue,
+            'replayed': replayed,
+        }
     })

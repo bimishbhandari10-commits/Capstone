@@ -514,7 +514,7 @@ th, td { border-bottom: 1px solid #e5ecef; padding: 10px; text-align: left; }
 .available-slot-options { display: grid; gap: 8px; }
 .available-slot-options label { display: flex; align-items: center; gap: 8px; }
 .appointments-page { max-width: 1100px; margin: 0 auto; }
-.appointment-booking, .appointment-list {
+.appointment-booking, .appointment-walk-in, .appointment-list {
   display: grid;
   align-content: start;
   gap: 12px;
@@ -524,7 +524,8 @@ th, td { border-bottom: 1px solid #e5ecef; padding: 10px; text-align: left; }
   border-radius: 12px;
   background: #fff;
 }
-.appointment-booking > input, .appointment-booking > select {
+.appointment-booking > input, .appointment-booking > select,
+.appointment-walk-in > input, .appointment-walk-in > select {
   width: 100%;
   border: 1px solid #9aaaba;
   border-radius: 6px;
@@ -537,7 +538,7 @@ th, td { border-bottom: 1px solid #e5ecef; padding: 10px; text-align: left; }
   border-radius: 6px;
   padding: 9px 10px;
 }
-.appointment-booking > button, .appointment-list button {
+.appointment-booking > button, .appointment-walk-in > button, .appointment-list button {
   width: fit-content;
   border: 0;
   border-radius: 6px;
@@ -546,7 +547,8 @@ th, td { border-bottom: 1px solid #e5ecef; padding: 10px; text-align: left; }
   color: #fff;
   cursor: pointer;
 }
-.appointment-booking > button:disabled, .appointment-list button:disabled {
+.appointment-booking > button:disabled, .appointment-walk-in > button:disabled,
+.appointment-list button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -640,6 +642,42 @@ th, td { border-bottom: 1px solid #e5ecef; padding: 10px; text-align: left; }
 .appointment-details { padding: 16px; border-left: 4px solid #087b72; background: #f7fafb; }
 .appointment-details h4 { margin: 0 0 8px; }
 .appointment-details p { margin: 6px 0; }
+.appointment-check-in-dialog {
+  width: min(520px, calc(100% - 32px));
+  border: 1px solid #dce5e8;
+  border-radius: 12px;
+  padding: 24px;
+  color: #172033;
+}
+.appointment-check-in-dialog::backdrop { background: rgba(16, 42, 67, 0.55); }
+.appointment-check-in-dialog form { display: grid; gap: 12px; }
+.appointment-check-in-dialog h3,
+.appointment-check-in-dialog p { margin: 0; }
+.appointment-check-in-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.appointment-check-in-actions button,
+.appointment-row-actions button {
+  border: 0;
+  border-radius: 6px;
+  padding: 9px 12px;
+  cursor: pointer;
+}
+.appointment-check-in-actions .primary-button,
+.appointment-row-actions .primary-button {
+  background: #087b72;
+  color: #fff;
+}
+.appointment-check-in-actions .secondary-button {
+  border: 1px solid #087b72;
+  background: #fff;
+  color: #087b72;
+}
+.appointment-check-in-actions button:disabled,
+.appointment-row-actions button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 @media (max-width: 640px) {
   .app-header { align-items: flex-start; flex-direction: column; padding: 16px; }

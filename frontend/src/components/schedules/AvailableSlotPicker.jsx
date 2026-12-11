@@ -14,6 +14,7 @@ export default function AvailableSlotPicker({
   disabled = false,
   refreshKey = 0,
   idPrefix = 'available-slot-picker',
+  sameDayOnly = false,
 }) {
   const [config, setConfig] = useState(null)
   const [configError, setConfigError] = useState('')
@@ -37,7 +38,7 @@ export default function AvailableSlotPicker({
     return () => {
       active = false
     }
-  }, [])
+  }, [sameDayOnly])
 
   const queryKey = config && doctorId && date ? `${doctorId}:${date}:${refreshKey}` : ''
   const hasCurrentSlots = slotsResult.key === queryKey
@@ -87,14 +88,21 @@ export default function AvailableSlotPicker({
         value={doctorId}
         onChange={changeDoctor}
       />
-      <label htmlFor={`${idPrefix}-date`}>Appointment date</label>
-      <input
-        id={`${idPrefix}-date`}
-        type="date"
-        min={config ? clinicDateNow(config.timezone) : undefined}
-        value={date}
-        onChange={(event) => changeDate(event.target.value)}
-      />
+      {!sameDayOnly && (
+        <>
+          <label htmlFor={`${idPrefix}-date`}>Appointment date</label>
+          <input
+            id={`${idPrefix}-date`}
+            type="date"
+            min={config ? clinicDateNow(config.timezone) : undefined}
+            value={date}
+            onChange={(event) => changeDate(event.target.value)}
+          />
+        </>
+      )}
+      {sameDayOnly && config && (
+        <p><strong>Today:</strong> {date}</p>
+      )}
       {loading && <p role="status">Loading available slots...</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
       {!loading && !error && doctorId && slots.length === 0 && <p>No available slots for this date.</p>}

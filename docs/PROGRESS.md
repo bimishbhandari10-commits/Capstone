@@ -1,14 +1,14 @@
 # Current state (feature implementation plan)
 
-- Current phase: F07 (DONE)
+- Current phase: F09 (IN_PROGRESS)
 - Last verified phase: F07
-- Next phase: F08 (PENDING; wait for explicit selection)
+- Next phase: F09
 - Prioritized follow-up: role-based dashboard UI refresh (DONE; feature phase remains F07; do not start F08)
 - Prioritized follow-up: core validation hardening (DONE; non-phase work; F08 remains pending)
 - Baseline: F01 Railway migration, 12 application tables and seed remain intact
 - Accepted demo decisions: Asia/Kathmandu timezone; Monday-Friday, 09:00-17:00; 30-minute slots; secure env password only; no demo password committed
 - Environment: `backend/.env` remains at its existing location; Railway MySQL only
-- Current blocker: none. Do not advance to F08 without explicit selection. Validation follow-up changed no schema or database data. Railway integration writes require the explicit `SMARTCARE_RAILWAY_TEST_WRITES=YES` opt-in and use synthetic records with targeted cleanup. No local or alternate database is used. The existing localhost:5000 service remains untouched
+- Current blocker: Railway synthetic-write gates for F08/F09 and browser runtime verification are deferred per user direction. No local or alternate database is used. The existing localhost:5000 service remains untouched
 - Validation follow-up changes:
   - Added shared numeric, strict ISO-date, bounded date-range and UTC-naive/future-time helpers in `backend/app/validation.py`
   - Reused the helpers across appointment and slot controllers/services, schedule policy, auth clock and notification scheduling; guarded non-object JSON in auth and assisted patient creation
@@ -50,6 +50,16 @@
   - Patient/reception rescheduling endpoint with sorted doctor/slot locks, expected-version checks, atomic reservation replacement, reminder replacement and audit
   - Accessible rescheduling dialog with shared slot picker, current/new times, conflict refresh and explicit errors
   - Focused unit, guarded Railway MySQL, and mocked-API browser coverage passed
+- F08 changes (DONE; Railway concurrency deferred):
+  - Reception-only check-in endpoint, role/payload/version validation, clinic-date and arrival-window checks
+  - Atomic doctor/slot/appointment/counter locking, unique positive daily token, WAITING queue entry, CHECKED_IN appointment version/status update, reminder suppression and audit
+  - Repeated check-in returns the existing queue entry before stale/time checks
+  - Accessible receptionist check-in dialog, receipt message and 409/error refresh in the appointment UI
+- F09 changes (IN_PROGRESS):
+  - Reception-only atomic walk-in route with patient/slot/date/payload validation and Idempotency-Key replay
+  - Walk-in reuses booking and arrival internal transaction helpers, creates one appointment/reservation/queue/counter state in one commit
+  - Same-clinic-day future-slot enforcement and operation-scoped booking idempotency fingerprint
+  - Receptionist walk-in form uses patient search and same-day available-slot picker with receipt/no-capacity/conflict states
 - User-prioritized dashboard follow-up (DONE):
   - Shared metric, panel, appointment-preview and quick-action components for all four roles
   - Live appointment data for patients, receptionists and doctors; active-doctor and clinic-schedule data for administrators
@@ -124,7 +134,23 @@
   - `npm --prefix frontend run build`: passed
   - `git diff --check`: passed
   - Playwright with isolated mocked APIs verified all four role dashboards, role-specific sidebar links, existing staff schedule/patient/appointment routes, desktop inner scrolling, mobile drawer open/Escape/navigation/focus, and no horizontal overflow on long receptionist or patient mobile views; no database writes
-- Resume action: UI-only refresh is complete. Do not start F08 or another feature phase unless explicitly requested. Use only Railway for database-backed tests
+- F08 evidence:
+ - `backend\venv\Scripts\python.exe -m pytest backend\tests\test_f08_checkin.py -q`: 4 passed
+ - `backend\venv\Scripts\python.exe -m pytest backend\tests -q`: 88 passed, 13 skipped
+ - `backend\venv\Scripts\python.exe -m compileall -q backend\app backend\tests`: passed
+ - `npm --prefix frontend run lint`: passed
+ - `npm --prefix frontend run build`: passed
+ - `git diff --check`: passed
+ - Railway F08 synthetic-write/concurrency test and browser receipt flow: DEFERRED per user direction
+- F09 evidence:
+  - `backend\venv\Scripts\python.exe -m pytest backend\tests\test_f09_walkins.py -q`: 5 passed
+  - `backend\venv\Scripts\python.exe -m pytest backend\tests -q`: 88 passed, 13 skipped
+  - `backend\venv\Scripts\python.exe -m compileall -q backend\app backend\tests`: passed
+  - `npm --prefix frontend run lint`: passed
+  - `npm --prefix frontend run build`: passed
+  - `git diff --check`: passed
+  - Railway F09 synthetic-write/concurrency test and browser walk-in flow: DEFERRED per user direction
+- Resume action: when database verification resumes, run the guarded F08/F09 Railway checks, then complete receptionist browser smoke flows. Otherwise proceed to F10 only after explicit selection.
 
 | Phase | Status | Evidence |
 | --- | --- | --- |
@@ -136,4 +162,6 @@
 | F05 | DONE | Railway booking/idempotency/ownership/notification/rollback/concurrency tests, backend regression suite, compile, frontend lint/build and patient/receptionist Playwright flows passed |
 | F06 | DONE | Patient/reception cancellation, MySQL atomicity and cleanup, regression suite, browser smoke, frontend lint/build passed |
 | F07 | DONE | Patient/reception rescheduling, Railway transaction/lock tests, mocked-API browser flows, regression suite and frontend lint/build passed |
-| F08-F18 | PENDING | Not started |
+| F08 | DONE | Check-in route/service/UI implemented; Railway concurrency/browser gate deferred |
+| F09 | IN_PROGRESS | Walk-in route/service/UI implemented; focused/unit/build/lint passed; Railway/browser gate deferred |
+| F10-F18 | PENDING | Not started |

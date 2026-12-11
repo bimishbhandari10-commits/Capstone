@@ -69,5 +69,7 @@ def create_app(config_class=Config):
     app.register_blueprint(slots_bp)
     from app.controllers.appointments import appointments_bp
     app.register_blueprint(appointments_bp)
+    from app.controllers.arrivals import arrivals_bp
+    app.register_blueprint(arrivals_bp)
 
     return app

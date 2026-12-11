@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import AppointmentCancellationDialog from '../../components/appointments/AppointmentCancellationDialog'
+import AppointmentCheckInDialog from '../../components/appointments/AppointmentCheckInDialog'
 import AppointmentRescheduleDialog from '../../components/appointments/AppointmentRescheduleDialog'
 import AvailableSlotPicker from '../../components/schedules/AvailableSlotPicker'
 import { getPatients } from '../../services/directoryApi'
 import {
   cancelAppointment,
+  checkInAppointment,
   createAppointment,
+  createWalkIn,
   getAppointment,
   getAppointments,
   rescheduleAppointment,
@@ -60,6 +63,17 @@ export default function AppointmentManagementPage({ role }) {
   const [rescheduleSuccess, setRescheduleSuccess] = useState('')
   const [rescheduleDialogError, setRescheduleDialogError] = useState('')
   const [rescheduleSubmitting, setRescheduleSubmitting] = useState(false)
+  const [checkInTarget, setCheckInTarget] = useState(null)
+  const [checkInError, setCheckInError] = useState('')
+  const [checkInSuccess, setCheckInSuccess] = useState('')
+  const [checkInDialogError, setCheckInDialogError] = useState('')
+  const [checkInSubmitting, setCheckInSubmitting] = useState(false)
+  const [walkInPatientId, setWalkInPatientId] = useState('')
+  const [walkInSlotId, setWalkInSlotId] = useState('')
+  const [walkInLoading, setWalkInLoading] = useState(false)
+  const [walkInError, setWalkInError] = useState('')
+  const [walkInSuccess, setWalkInSuccess] = useState('')
+  const walkInRequestKey = useRef(null)
   const requestKey = useRef(null)
 
   useEffect(() => {
@@ -259,6 +273,96 @@ export default function AppointmentManagementPage({ role }) {
     }
   }
 
+  async function handleCheckIn() {
+    if (!checkInTarget) return
+
+    setCheckInSubmitting(true)
+    setCheckInDialogError('')
+    setCheckInError('')
+    setCheckInSuccess('')
+    try {
+      const result = await checkInAppointment(
+        checkInTarget.appointmentId,
+        checkInTarget.version,
+      )
+      setCheckInTarget(null)
+      setCheckInSuccess(
+        result.replayed
+          ? `Already checked in. Existing queue token: ${result.queue.tokenNumber}.`
+          : `Checked in. Queue token: ${result.queue.tokenNumber}.`,
+      )
+      refreshAppointmentsAndSlots()
+      if (selectedDetails?.appointmentId === result.appointment.appointmentId) {
+        setSelectedDetails(result.appointment)
+      }
+    } catch (error) {
+      const message = requestErrorMessage(error)
+      if (error.response?.status === 409) {
+        setCheckInTarget(null)
+        setCheckInError(message)
+        refreshAppointmentsAndSlots()
+      } else {
+        setCheckInDialogError(message)
+      }
+    } finally {
+      setCheckInSubmitting(false)
+    }
+  }
+
+  function chooseWalkInPatient(event) {
+    walkInRequestKey.current = null
+    setWalkInPatientId(event.target.value)
+    setWalkInError('')
+    setWalkInSuccess('')
+  }
+
+  function chooseWalkInSlot(slotId) {
+    walkInRequestKey.current = null
+    setWalkInSlotId(slotId)
+    setWalkInError('')
+    setWalkInSuccess('')
+  }
+
+  async function handleWalkIn(event) {
+    event.preventDefault()
+    setWalkInError('')
+    setWalkInSuccess('')
+    if (!walkInPatientId || !walkInSlotId) {
+      setWalkInError('Select a patient and a same-day available slot.')
+      return
+    }
+
+    setWalkInLoading(true)
+    try {
+      if (!walkInRequestKey.current) walkInRequestKey.current = makeIdempotencyKey()
+      const result = await createWalkIn(
+        {
+          patient_id: Number(walkInPatientId),
+          slot_id: Number(walkInSlotId),
+        },
+        walkInRequestKey.current,
+      )
+      walkInRequestKey.current = null
+      setWalkInSlotId('')
+      setWalkInSuccess(
+        result.replayed
+          ? `Previous walk-in confirmed. Queue token: ${result.queue.tokenNumber}.`
+          : `Walk-in created. Queue token: ${result.queue.tokenNumber}.`,
+      )
+      setAppointmentsLoading(true)
+      setAppointmentsRefreshKey((current) => current + 1)
+    } catch (error) {
+      const message = requestErrorMessage(error)
+      setWalkInError(message)
+      if (error.response?.status === 409) {
+        walkInRequestKey.current = null
+        setWalkInSlotId('')
+      }
+    } finally {
+      setWalkInLoading(false)
+    }
+  }
+
   const heading = receptionist
     ? 'Manage appointments'
     : role === 'doctor'
@@ -331,12 +435,72 @@ export default function AppointmentManagementPage({ role }) {
         </form>
       )}
 
+      {receptionist && (
+        <form className="appointment-walk-in" onSubmit={handleWalkIn}>
+          <h3>Register walk-in</h3>
+          {walkInError && <p className="form-error" role="alert">{walkInError}</p>}
+          {walkInSuccess && <p className="form-success" role="status">{walkInSuccess}</p>}
+          <label htmlFor="walk-in-patient-search">Search patients</label>
+          <div className="appointment-patient-search">
+            <input
+              id="walk-in-patient-search"
+              value={patientSearch}
+              onChange={(event) => {
+                setPatientSearch(event.target.value)
+                setWalkInPatientId('')
+                walkInRequestKey.current = null
+              }}
+            />
+            <button type="button" className="secondary-button" onClick={searchPatients}>
+              Search
+            </button>
+          </div>
+          {patientsLoading && <p role="status">Loading patients...</p>}
+          {patientsError && <p className="form-error" role="alert">{patientsError}</p>}
+          {!patientsLoading && !patientsError && (
+            <>
+              <label htmlFor="walk-in-patient">Patient</label>
+              <select
+                id="walk-in-patient"
+                value={walkInPatientId}
+                onChange={chooseWalkInPatient}
+                required
+              >
+                <option value="">Select a patient</option>
+                {patients.map((patient) => (
+                  <option key={patient.patientId} value={patient.patientId}>
+                    {patient.name} - {patient.email}
+                  </option>
+                ))}
+              </select>
+              {patients.length === 0 && <p>No patients found.</p>}
+            </>
+          )}
+          <AvailableSlotPicker
+            value={walkInSlotId}
+            onChange={chooseWalkInSlot}
+            disabled={walkInLoading}
+            refreshKey={slotRefreshKey}
+            idPrefix="walk-in-slot"
+            sameDayOnly
+          />
+          <button
+            type="submit"
+            disabled={walkInLoading || !walkInPatientId || !walkInSlotId}
+          >
+            {walkInLoading ? 'Creating walk-in...' : 'Confirm walk-in'}
+          </button>
+        </form>
+      )}
+
       <section className="appointment-list" aria-labelledby="appointments-heading">
         <h3 id="appointments-heading">Appointments</h3>
         {cancellationSuccess && <p className="form-success" role="status">{cancellationSuccess}</p>}
         {cancellationError && <p className="form-error" role="alert">{cancellationError}</p>}
         {rescheduleSuccess && <p className="form-success" role="status">{rescheduleSuccess}</p>}
         {rescheduleError && <p className="form-error" role="alert">{rescheduleError}</p>}
+        {checkInSuccess && <p className="form-success" role="status">{checkInSuccess}</p>}
+        {checkInError && <p className="form-error" role="alert">{checkInError}</p>}
         {appointmentsLoading && <p role="status">Loading appointments...</p>}
         {appointmentsError && <p className="form-error" role="alert">{appointmentsError}</p>}
         {!appointmentsLoading && !appointmentsError && appointments.length === 0 && (
@@ -380,6 +544,19 @@ export default function AppointmentManagementPage({ role }) {
                       <td>
                         {appointment.status === 'BOOKED' && (
                           <div className="appointment-row-actions">
+                            {receptionist && (
+                              <button
+                                type="button"
+                                className="primary-button"
+                                onClick={() => {
+                                  setCheckInDialogError('')
+                                  setCheckInError('')
+                                  setCheckInTarget(appointment)
+                                }}
+                              >
+                                Check in
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="secondary-button"
@@ -446,6 +623,16 @@ export default function AppointmentManagementPage({ role }) {
           refreshKey={slotRefreshKey}
           onClose={() => setRescheduleTarget(null)}
           onConfirm={handleReschedule}
+        />
+      )}
+      {checkInTarget && (
+        <AppointmentCheckInDialog
+          appointment={checkInTarget}
+          timezone={timezone}
+          error={checkInDialogError}
+          submitting={checkInSubmitting}
+          onClose={() => setCheckInTarget(null)}
+          onConfirm={handleCheckIn}
         />
       )}
     </section>

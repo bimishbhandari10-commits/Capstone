@@ -59,9 +59,9 @@ def validate_idempotency_key(value: str | None) -> str:
     return value
 
 
-def _request_fingerprint(slot_id: int, patient_id: int) -> str:
+def _request_fingerprint(slot_id: int, patient_id: int, operation: str = 'booking') -> str:
     canonical = json.dumps(
-        {'patient_id': patient_id, 'slot_id': slot_id},
+        {'operation': operation, 'patient_id': patient_id, 'slot_id': slot_id},
         sort_keys=True,
         separators=(',', ':'),
     )
@@ -108,6 +108,24 @@ def book_appointment(
     actor: User,
     idempotency_key: str,
 ) -> tuple[Appointment, bool]:
+    return book_appointment_in_transaction(
+        slot_id,
+        requested_patient_id,
+        actor,
+        idempotency_key,
+        commit=True,
+    )
+
+
+def book_appointment_in_transaction(
+    slot_id: int,
+    requested_patient_id: int | None,
+    actor: User,
+    idempotency_key: str,
+    commit: bool = False,
+    now: datetime | None = None,
+    operation: str = 'booking',
+) -> tuple[Appointment, bool]:
     role_name = actor.role.role_name
     if role_name not in _BOOKING_ROLES:
         raise AppointmentError('You may not book appointments.', 'FORBIDDEN', 403)
@@ -134,7 +152,7 @@ def book_appointment(
 
     idempotency_key = validate_idempotency_key(idempotency_key)
     key_hash = hash_token(idempotency_key)
-    fingerprint = _request_fingerprint(slot_id, patient_id)
+    fingerprint = _request_fingerprint(slot_id, patient_id, operation)
 
     try:
         locked_actor = db.session.execute(
@@ -166,10 +184,11 @@ def book_appointment(
                 db.session.rollback()
                 raise RuntimeError('Booking idempotency record has no appointment reference.')
             appointment_id = prior_request.resource_id
-            db.session.rollback()
             appointment = _load_appointment(appointment_id)
             if appointment is None:
                 raise RuntimeError('Booking idempotency record references a missing appointment.')
+            if commit:
+                db.session.commit()
             return appointment, True
 
         if _active_patient(patient_id) is None:
@@ -197,7 +216,7 @@ def book_appointment(
         ).scalar_one_or_none()
         if slot is None:
             raise AppointmentError('Schedule slot not found.', 'NOT_FOUND', 404)
-        now = utc_now_naive()
+        now = utc_now_naive(now)
         if not is_future_timestamp(slot.start_at, now):
             raise AppointmentError('This schedule slot is no longer available.', 'SLOT_UNAVAILABLE', 409)
 
@@ -239,7 +258,8 @@ def book_appointment(
                 'payloadFingerprint': fingerprint,
             },
         ))
-        db.session.commit()
+        if commit:
+            db.session.commit()
         return appointment, False
     except AppointmentError:
         db.session.rollback()
