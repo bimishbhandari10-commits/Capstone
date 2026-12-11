@@ -946,6 +946,39 @@ th, td { border-bottom: 1px solid #e5ecef; padding: 10px; text-align: left; }
 .appointment-check-in-actions button:disabled,
 .appointment-row-actions button:disabled { opacity: 0.55; cursor: not-allowed; }
 
+/* ---------- Queue ---------- */
+.queue-page { display: grid; gap: 20px; }
+.queue-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; }
+.queue-toolbar .directory-select { margin: 0; max-width: 260px; }
+.queue-toolbar label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink-700); }
+.queue-toolbar input[type="date"] {
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font: inherit;
+  color: var(--ink-900);
+}
+.queue-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.queue-actions button {
+  border: 1px solid var(--brand-700);
+  border-radius: var(--radius-md);
+  padding: 9px 12px;
+  background: var(--brand-700);
+  color: #fff;
+  cursor: pointer;
+}
+.queue-actions .secondary-button { background: #fff; color: var(--brand-700); }
+.queue-actions .danger-button { border-color: #9b1c31; background: #9b1c31; }
+.queue-actions button:disabled { opacity: 0.55; cursor: not-allowed; }
+.queue-active {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.queue-active-patient { display: flex; align-items: center; gap: 12px; }
+
 @media (max-width: 900px) {
   .dash-grid { grid-template-columns: 1fr; }
 }
@@ -964,6 +997,8 @@ th, td { border-bottom: 1px solid #e5ecef; padding: 10px; text-align: left; }
   .schedule-grid { grid-template-columns: 1fr; }
   .patient-search div { grid-template-columns: 1fr; }
   .appointment-patient-search { grid-template-columns: 1fr; }
+  .queue-toolbar { align-items: stretch; }
+  .queue-toolbar .directory-select, .queue-toolbar label { max-width: none; width: 100%; }
 }
 
 @media (max-width: 820px) {

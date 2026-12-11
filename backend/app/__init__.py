@@ -71,5 +71,7 @@ def create_app(config_class=Config):
     app.register_blueprint(appointments_bp)
     from app.controllers.arrivals import arrivals_bp
     app.register_blueprint(arrivals_bp)
+    from app.controllers.queue import queue_bp
+    app.register_blueprint(queue_bp)
 
     return app

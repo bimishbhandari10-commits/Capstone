@@ -4,6 +4,10 @@ const statusMeta = {
   COMPLETED: { tone: 'neutral', label: 'Completed' },
   CANCELLED: { tone: 'danger', label: 'Cancelled' },
   NO_SHOW: { tone: 'warning', label: 'No show' },
+  WAITING: { tone: 'info', label: 'Waiting' },
+  CALLED: { tone: 'warning', label: 'Called' },
+  SERVING: { tone: 'success', label: 'Serving' },
+  SKIPPED: { tone: 'danger', label: 'Skipped' },
 }
 
 export default function StatusBadge({ status }) {

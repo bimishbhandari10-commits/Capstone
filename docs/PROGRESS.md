@@ -1,8 +1,8 @@
 # Current state (feature implementation plan)
 
-- Current phase: F10 (IN_PROGRESS; DB/browser gate deferred)
+- Current phase: F11 (IN_PROGRESS; DB/browser gate deferred)
 - Last verified phase: F07
-- Next phase: F11
+- Next phase: F12
 - Prioritized follow-up: role-based dashboard UI refresh (DONE; feature phase remains F07; do not start F08)
 - Prioritized follow-up: core validation hardening (DONE; non-phase work; F08 remains pending)
 - Baseline: F01 Railway migration, 12 application tables and seed remain intact
@@ -64,6 +64,12 @@
   - Reception-only `POST /appointments/{id}/no-show` route (CSRF, expected_version) delegating to `mark_no_show` in `arrival_service`
   - Server-authoritative policy: BOOKED-only, no existing queue entry, server time strictly after slot start + arrival grace (slot duration); NO_SHOW status, version increment, pending reminder suppression and `APPOINTMENT_NO_SHOW` audit in one commit; reservation and history retained
   - Accessible `AppointmentNoShowDialog` plus a reception-only "No-show" row action reusing existing dialog classes; 409 conflicts refresh appointments and surface the server message
+- F11 changes (IN_PROGRESS; DB/browser gate deferred):
+  - Authorized `GET /queue`, `POST /queue/call-next` and `POST /queue/{id}/transition` in `queue_service` plus a thin `queue` controller (role checks, expected-version optimistic concurrency, enum parsing)
+  - Doctor-scoped FIFO selection by `check_in_at` then `token_number`; at most one CALLED/SERVING entry per doctor across dates; reason required for SKIPPED/CANCELLED; atomic linked appointment status/timestamps/version, pending-reminder suppression and audit
+  - `TRANSITION_RULES` and required/derived appointment-status maps express the PRD 6.5 state model as data; terminal states never reopen
+  - Shared `queueApi`, `QueueEntryRow` and accessible `QueueReasonDialog`; doctor `DoctorQueue` (call/start/skip/requeue/complete) and receptionist `QueueManagementPage` (per-doctor monitor + cancel) with route, navigation and CSS wiring
+  - Queue state tones added to `StatusBadge`
 - User-prioritized dashboard follow-up (DONE):
   - Shared metric, panel, appointment-preview and quick-action components for all four roles
   - Live appointment data for patients, receptionists and doctors; active-doctor and clinic-schedule data for administrators
@@ -162,7 +168,13 @@
   - `npm --prefix frontend run build`: passed
   - `git diff --check`: passed
   - Railway no-show deadline/concurrency test and browser no-show flow: DEFERRED per user direction
-- Resume action: when database verification resumes, run the guarded F08/F09/F10 Railway checks, then complete receptionist browser smoke flows (including no-show grace-period denial). Otherwise proceed to F11 only after explicit selection.
+- F11 evidence:
+  - `backend\venv\Scripts\python.exe -m pytest backend\tests\test_f11_queue.py -q`: 16 passed
+  - `backend\venv\Scripts\python.exe -m pytest backend\tests -q`: 109 passed, 14 skipped
+  - `npm --prefix frontend run lint`: passed with no warnings
+  - `npm --prefix frontend run build`: passed
+  - Railway queue transaction/concurrency test and browser call/start/skip/requeue/cancel flows: DEFERRED per user direction
+- Resume action: when database verification resumes, run the guarded F08/F09/F10/F11 Railway checks, then complete receptionist browser smoke flows (including no-show grace-period denial and queue call/transition). Otherwise proceed to F12 only after explicit selection.
 
 | Phase | Status | Evidence |
 | --- | --- | --- |
@@ -177,4 +189,5 @@
 | F08 | DONE | Check-in route/service/UI implemented; Railway concurrency/browser gate deferred |
 | F09 | IN_PROGRESS | Walk-in route/service/UI implemented; focused/unit/build/lint passed; Railway/browser gate deferred |
 | F10 | IN_PROGRESS | No-show route/service/dialog implemented; focused/unit/build/lint passed; DB/browser gate deferred |
-| F11-F18 | PENDING | Not started |
+| F11 | IN_PROGRESS | Queue route/service/views implemented; focused/unit/build/lint passed; DB/browser gate deferred |
+| F12-F18 | PENDING | Not started |

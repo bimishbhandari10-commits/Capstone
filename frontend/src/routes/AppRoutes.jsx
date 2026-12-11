@@ -5,6 +5,8 @@ import LoginPage from '../pages/auth/LoginPage'
 import RegisterPage from '../pages/auth/RegisterPage'
 import RoleDashboard from '../pages/RoleDashboard'
 import PatientManagementPage from '../pages/receptionist/PatientManagementPage'
+import QueueManagementPage from '../pages/receptionist/QueueManagementPage'
+import DoctorQueue from '../pages/doctor/DoctorQueue'
 import DoctorSchedulePage from '../pages/doctor/DoctorSchedulePage'
 import AdminSchedulesPage from '../pages/admin/AdminSchedulesPage'
 import AppointmentManagementPage from '../pages/appointments/AppointmentManagementPage'
@@ -49,8 +51,16 @@ const router = createBrowserRouter([
         element: <ProtectedRoute roles={['receptionist']}><PatientManagementPage /></ProtectedRoute>,
       },
       {
+        path: 'receptionist/queue',
+        element: <ProtectedRoute roles={['receptionist']}><QueueManagementPage /></ProtectedRoute>,
+      },
+      {
         path: 'doctor/schedule',
         element: <ProtectedRoute roles={['doctor']}><DoctorSchedulePage /></ProtectedRoute>,
+      },
+      {
+        path: 'doctor/queue',
+        element: <ProtectedRoute roles={['doctor']}><DoctorQueue /></ProtectedRoute>,
       },
       {
         path: 'doctor/appointments',

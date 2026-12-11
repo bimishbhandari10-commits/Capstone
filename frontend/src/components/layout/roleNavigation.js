@@ -7,11 +7,13 @@ const navigationByRole = {
     { to: '/receptionist', label: 'Dashboard', icon: 'dashboard', end: true },
     { to: '/receptionist/appointments', label: 'Appointments', icon: 'appointments' },
     { to: '/receptionist/patients', label: 'Patients', icon: 'patients' },
+    { to: '/receptionist/queue', label: 'Queue', icon: 'pulse' },
   ],
   doctor: [
     { to: '/doctor', label: 'Dashboard', icon: 'dashboard', end: true },
     { to: '/doctor/appointments', label: 'Appointments', icon: 'appointments' },
     { to: '/doctor/schedule', label: 'My schedule', icon: 'schedule' },
+    { to: '/doctor/queue', label: 'My queue', icon: 'pulse' },
   ],
   administrator: [
     { to: '/administrator', label: 'Dashboard', icon: 'dashboard', end: true },
